@@ -1,0 +1,15 @@
+[project]
+name = "brandcraft-backend"
+version = "1.0.0"
+description = "BrandCraft Studio BFF backend: 3D/R2V Brand-Consistent Commercial Video Director & VLM Auditor"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.12",
+    "pydantic>=2.9.0",
+    "google-genai>=3.5.0",
+    "pillow>=11.0.0",
+    "httpx>=0.27.0",
+    "pypdf>=7.1.1",
+]
