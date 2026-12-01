@@ -250,13 +250,13 @@ def lint_shot_prompt(prompt: str, primary_hex: str, has_angles: bool) -> Dict[st
         "detail": "Explicitly assigns every reference image its job at the top." if ref_ok else "Assign every reference image its job in REFERENCES.",
     })
 
-    # 7. Structured commercial prompt budget (45–320 words for full 4-part beat precision)
-    concise_ok = 40 <= word_count <= 320
+    # 7. Structured commercial prompt budget (40–480 words for full 4-part multi-reference precision)
+    concise_ok = 40 <= word_count <= 480
     checks.append({
         "id": "conciseness",
         "label": f"4-Part Director Budget ({word_count}w)",
         "passed": concise_ok,
-        "detail": "Optimal structured density for first-take Omni 1.2 Flash adherence." if concise_ok else "Keep structured 4-part prompt between 40 and 320 words.",
+        "detail": "Optimal structured density for first-take Omni 1.2 Flash adherence." if concise_ok else "Keep structured 4-part prompt between 40 and 480 words.",
     })
 
     passed_count = sum(1 for c in checks if c["passed"])
