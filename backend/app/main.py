@@ -518,7 +518,7 @@ def api_synthesize_prompts(req: SynthesizePromptsRequest) -> Dict[str, Any]:
 
 @app.post("/api/prompts/lint")
 def api_lint_prompt(payload: Dict[str, Any]) -> Dict[str, Any]:
-    prompt = str(payload.get("prompt", ""))[:2000]
+    prompt = str(payload.get("prompt", ""))[:5000]
     primary_hex = validate_hex_color(str(payload.get("primaryHex", "#C8A45D")))
     has_angles = bool(payload.get("hasAngles", False))
     return lint_shot_prompt(prompt, primary_hex, has_angles)

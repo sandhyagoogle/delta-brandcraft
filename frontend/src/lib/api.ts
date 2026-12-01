@@ -334,6 +334,9 @@ export const api = {
     generationMode: string;
     includeHeroProduct: boolean;
     worldAssets: WorldAsset[];
+    durationSeconds?: number;
+    angleCount?: number;
+    musicTitle?: string | null;
   }) =>
     apiRequest<{ mode: string; prompt: string }>('/api/prompts/frame-motion', {
       method: 'POST',
@@ -349,7 +352,9 @@ export const api = {
     worldAssetRefs: WorldAsset[];
     shot: StoryboardShot;
     brandPalette: BrandPalette;
+    styleGuidelines?: StyleGuidelines;
     brandVoice?: BrandVoiceConfig;
+    musicTitle?: string | null;
     aspectRatio: '16:9' | '9:16';
     resolution: string;
     generationMode: string;

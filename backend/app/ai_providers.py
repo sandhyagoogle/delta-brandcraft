@@ -54,6 +54,13 @@ from .security import (
     validate_hex_color,
 )
 from .voice_engine import build_voice_prompt_directive, resolve_voice_preset
+from .video_prompt_builder import (
+    COMMERCIAL_VIDEO_PROMPT_SYSTEM_INSTRUCTION,
+    build_commercial_video_prompt,
+    build_default_reference_roles,
+    ensure_four_part_video_prompt,
+    has_four_part_structure,
+)
 
 logger = logging.getLogger("brandcraft.ai")
 
@@ -171,14 +178,28 @@ def _extract_json_from_text(text: str) -> Optional[Dict[str, Any]]:
 
 
 def lint_shot_prompt(prompt: str, primary_hex: str, has_angles: bool) -> Dict[str, Any]:
-    """Lints a commercial R2V/I2V prompt against BrandCraft consistency & guardrail rules."""
+    """Lints a commercial video prompt against the mandatory 4-part structure & brand permanence rules."""
     text = (prompt or "").strip()
     lower = text.lower()
     words = [w for w in re.split(r"\s+", text) if w]
     word_count = len(words)
 
     checks = []
-    # 1. Product Permanence lock
+    # 1. Mandatory 4-Part Structure (REFERENCES -> SEQUENCE -> EACH SHOT -> SOUND)
+    four_part_ok = has_four_part_structure(text)
+    missing_parts = [h.rstrip(":") for h in ("REFERENCES:", "SEQUENCE:", "EACH SHOT:", "SOUND:") if h not in text.upper()]
+    checks.append({
+        "id": "four_part_structure",
+        "label": "4-Part Structure (REF · SEQ · SHOT · SOUND)",
+        "passed": four_part_ok,
+        "detail": (
+            "Follows ordered REFERENCES -> SEQUENCE -> EACH SHOT -> SOUND architecture."
+            if four_part_ok
+            else f"Missing or out-of-order section(s): {', '.join(missing_parts) or 'check header order'}."
+        ),
+    })
+
+    # 2. Product Permanence lock
     permanence_ok = any(k in lower for k in ("rigid", "unchanged", "exact", "permanence", "anchored", "fixed geometry", "no morphing"))
     checks.append({
         "id": "permanence",
@@ -187,7 +208,7 @@ def lint_shot_prompt(prompt: str, primary_hex: str, has_angles: bool) -> Dict[st
         "detail": "Explicitly locks rigid product geometry." if permanence_ok else "Add explicit rigid/unchanged product permanence lock.",
     })
 
-    # 2. Zero banned morphing verbs (excluding negated 'no morphing' / 'never warp')
+    # 3. Zero banned morphing verbs (excluding negated 'no morphing' / 'never warp')
     flagged_words = []
     for bw in BANNED_MORPH_WORDS:
         for m in re.finditer(rf"\b{re.escape(bw)}\b", lower):
@@ -202,7 +223,7 @@ def lint_shot_prompt(prompt: str, primary_hex: str, has_angles: bool) -> Dict[st
         "detail": "No unguarded morph/warp directives." if no_morph_ok else f"Avoid unguarded verb(s): {', '.join(set(flagged_words))}",
     })
 
-    # 3. Brand Color Lock
+    # 4. Brand Color Lock
     hex_ok = primary_hex.lower() in lower or "brand" in lower or "highlight" in lower
     checks.append({
         "id": "brand_color",
@@ -211,31 +232,31 @@ def lint_shot_prompt(prompt: str, primary_hex: str, has_angles: bool) -> Dict[st
         "detail": f"References {primary_hex} / brand palette highlights." if hex_ok else f"Include primary brand color {primary_hex}.",
     })
 
-    # 4. Camera-only motion & single continuous shot
-    cam_ok = any(k in lower for k in ("camera", "dolly", "orbit", "pan", "pedestal", "push-in", "tilt", "tracking", "unbroken", "single"))
+    # 5. Start / Action / Stopping Cue Discipline
+    beat_ok = any(k in lower for k in ("start frame", "stopping cue", "end moment", "camera", "dolly", "orbit", "pan", "push-in"))
     checks.append({
         "id": "camera_motion",
-        "label": "Physical Camera-Only Motion",
-        "passed": cam_ok,
-        "detail": "Specifies physical studio camera trajectory." if cam_ok else "Specify camera-only motion (dolly, orbit, pan, tilt).",
+        "label": "Beat & Stopping Cue Discipline",
+        "passed": beat_ok,
+        "detail": "Specifies camera motion, start framing, and stopping cue." if beat_ok else "Specify Start Frame, Action & Motion, and Stopping Cue.",
     })
 
-    # 5. Reference / Ingredients binding check
-    ref_ok = (not has_angles) or any(k in lower for k in ("reference", "first image", "images", "angles", "ingredients", "product shown"))
+    # 6. Reference / Ingredients binding check
+    ref_ok = (not has_angles) or any(k in lower for k in ("references:", "image 1", "reference", "ingredients", "hero product"))
     checks.append({
         "id": "r2v_binding",
-        "label": "Natural-Language R2V Binding",
+        "label": "Natural-Language Reference Jobs",
         "passed": ref_ok,
-        "detail": "Cleanly binds uploaded reference perspectives in natural language." if ref_ok else "Refer to the uploaded reference product images in natural language.",
+        "detail": "Explicitly assigns every reference image its job at the top." if ref_ok else "Assign every reference image its job in REFERENCES.",
     })
 
-    # 6. Concise commercial prompt budget (<= 85 words for R2V richness without drift)
-    concise_ok = 12 <= word_count <= 95
+    # 7. Structured commercial prompt budget (45–320 words for full 4-part beat precision)
+    concise_ok = 40 <= word_count <= 320
     checks.append({
         "id": "conciseness",
-        "label": f"Precision Word Budget ({word_count}w)",
+        "label": f"4-Part Director Budget ({word_count}w)",
         "passed": concise_ok,
-        "detail": "Optimal length for zero-drift Omni 1.2 Flash instruction adherence." if concise_ok else "Keep prompt focused between 15 and 95 words.",
+        "detail": "Optimal structured density for first-take Omni 1.2 Flash adherence." if concise_ok else "Keep structured 4-part prompt between 40 and 320 words.",
     })
 
     passed_count = sum(1 for c in checks if c["passed"])
@@ -249,37 +270,30 @@ def _build_deterministic_r2v_prompt(
     guidelines: StyleGuidelinesModel,
     generation_mode: str,
     ref_count: int,
+    world_assets: Optional[List[Any]] = None,
+    has_storyboard_frame: bool = False,
 ) -> str:
-    """High-precision deterministic R2V prompt builder (used in Studio Preview Mode or fallback)."""
-    primary = validate_hex_color(palette.primaryHex)
-    accent = validate_hex_color(palette.accentHex)
-
-    if generation_mode == "i2v_loop":
-        binding = "Use this image as both the starting frame and the final frame for a seamless loop."
-    elif generation_mode == "i2v_first_frame":
-        binding = "Use the first image as the starting frame."
-    else:
-        if ref_count > 1:
-            binding = (
-                f"Use the {ref_count} reference images as strict multi-angle 3D product ingredients "
-                "preserving exact silhouette, packaging labels, and surface materials rather than literal first frames."
-            )
-        else:
-            binding = "Use the reference image as the exact ground-truth product subject."
-
-    story_beat = ""
-    if shot.scriptAction:
-        snippet = re.sub(r"\s+", " ", shot.scriptAction).strip()[:160].rstrip(".")
-        story_beat = f" Scene action: {snippet}."
-
-    voice_directive = build_voice_prompt_directive(guidelines.brandVoice, shot.dialogue)
-
-    return (
-        f"RESTRICTION: Rigid, optically anchored product body with zero geometry warping or label changes. "
-        f"{binding} "
-        f"Single continuous unbroken shot: {shot.cameraTrajectory} in {shot.backgroundScene}.{story_beat} "
-        f"{shot.lightingSetup}, preserving {primary} and {accent} brand highlights. "
-        f"{voice_directive}"
+    """High-precision deterministic 4-part commercial video prompt builder (REFERENCES / SEQUENCE / EACH SHOT / SOUND)."""
+    wa_list = list(world_assets or [])
+    angle_count = max(0, ref_count - 1 - len(wa_list) - (1 if has_storyboard_frame else 0))
+    return build_commercial_video_prompt(
+        shot_title=shot.title,
+        duration_seconds=shot.durationSeconds,
+        scene_heading=shot.sceneHeading or shot.title,
+        camera_angle=shot.role or "Eye-level commercial hero framing",
+        camera_trajectory=shot.cameraTrajectory,
+        visual_beat=shot.scriptAction or shot.backgroundScene,
+        lighting_setup=shot.lightingSetup,
+        audio_cue=shot.audioCue,
+        dialogue=shot.dialogue,
+        palette=palette,
+        guidelines=guidelines,
+        generation_mode=generation_mode,
+        has_storyboard_frame=has_storyboard_frame,
+        include_hero_product=True,
+        world_assets=wa_list,
+        angle_count=angle_count,
+        music_cue=shot.musicCue,
     )
 
 
@@ -786,11 +800,14 @@ def synthesize_storyboard_prompts(req: SynthesizePromptsRequest) -> Dict[str, An
             ] or [w for w in req.worldAssets if shot.index in w.sceneIndices]
             ref_count = min(6, 1 + len(shot.assignedAngleIds or req.productAngleIds[:2]) + len(matched_world))
             prompt = _build_deterministic_r2v_prompt(
-                shot, req.brandPalette, req.styleGuidelines, req.generationMode, ref_count
+                shot,
+                req.brandPalette,
+                req.styleGuidelines,
+                req.generationMode,
+                ref_count,
+                world_assets=matched_world,
+                has_storyboard_frame=bool(shot.previewImageAssetId),
             )
-            if matched_world:
-                cast_bits = ", ".join(f"{w.category} '{w.name}'" for w in matched_world[:4])
-                prompt = f"{prompt} Supporting reference ingredients: {cast_bits}."
             lint = lint_shot_prompt(prompt, primary, has_angles=ref_count > 1)
             out_shots.append({"shotId": shot.id, "prompt": prompt, "lint": lint})
         return {"mode": "studio_preview", "model": "deterministic-director", "results": out_shots}
@@ -838,16 +855,13 @@ def synthesize_storyboard_prompts(req: SynthesizePromptsRequest) -> Dict[str, An
 
     locked_voice_rule = build_voice_prompt_directive(req.styleGuidelines.brandVoice, "")
     system_instruction = (
-        "You are the Master Re-Prompting Engine for Gemini Omni 1.2 Flash commercial product video generation.\n"
-        "MANDATORY RULES:\n"
-        "1. PRODUCT PERMANENCE: Every prompt MUST start with 'RESTRICTION: Rigid, optically anchored product body.' Forbid any morphing, warping, melting, or altering labels/geometry.\n"
-        "2. CAMERA-ONLY MOTION: Describe strictly physical studio camera mechanics in a single unbroken continuous shot (no scene cuts).\n"
-        "3. NATURAL-LANGUAGE BINDING: " + mode_rule + "\n"
-        "4. COLOR & LIGHTING INTEGRITY: Lock primary hex " + primary + ", secondary " + secondary + ", accent " + accent + ", and explicitly incorporate each shot's lighting setup.\n"
-        "5. CORPORATE GUARDRAILS: Strictly avoid: " + req.styleGuidelines.unacceptableUses + ".\n"
-        "6. SINGLE LOCKED VOICE RULE: " + locked_voice_rule + "\n"
-        "7. CONCISENESS: Each prompt must be 35-85 words, high-signal, film-director precision.\n"
-        "Output strict valid JSON matching the schema."
+        COMMERCIAL_VIDEO_PROMPT_SYSTEM_INSTRUCTION
+        + "\n\nADDITIONAL CAMPAIGN RULES:\n"
+        + f"- Generation Mode Rule: {mode_rule}\n"
+        + f"- Brand Colors: Primary {primary}, Secondary {secondary}, Accent {accent}.\n"
+        + f"- Corporate Guardrails (Strictly Avoid): {req.styleGuidelines.unacceptableUses}.\n"
+        + f"- Single Locked Voice Rule: {locked_voice_rule}\n"
+        + "- Output strict valid JSON matching the schema where every `prompt` string starts with `REFERENCES:` and contains `SEQUENCE:`, `EACH SHOT:`, and `SOUND:` in order."
     )
 
     user_text = (
@@ -892,10 +906,23 @@ def synthesize_storyboard_prompts(req: SynthesizePromptsRequest) -> Dict[str, An
 
     out_shots = []
     for shot in req.shots:
-        ref_count = 1 + len(shot.assignedAngleIds or req.productAngleIds[:4])
-        prompt_text = by_id.get(shot.id) or _build_deterministic_r2v_prompt(
-            shot, req.brandPalette, req.styleGuidelines, req.generationMode, ref_count
-        )
+        matched_w = [world_by_id[wid] for wid in shot.assignedWorldAssetIds if wid in world_by_id] or [
+            w for w in req.worldAssets if shot.index in w.sceneIndices
+        ]
+        ref_count = min(6, 1 + len(shot.assignedAngleIds or req.productAngleIds[:4]) + len(matched_w))
+        raw_p = (by_id.get(shot.id) or "").strip()
+        if raw_p and has_four_part_structure(raw_p):
+            prompt_text = raw_p
+        else:
+            prompt_text = _build_deterministic_r2v_prompt(
+                shot,
+                req.brandPalette,
+                req.styleGuidelines,
+                req.generationMode,
+                ref_count,
+                world_assets=matched_w,
+                has_storyboard_frame=bool(shot.previewImageAssetId),
+            )
         lint = lint_shot_prompt(prompt_text, primary, has_angles=ref_count > 1)
         out_shots.append({"shotId": shot.id, "prompt": prompt_text.strip(), "lint": lint})
 
@@ -1036,31 +1063,40 @@ def test_gemini_connection() -> Dict[str, Any]:
 
 
 def generate_frame_motion_prompt(req: AutoMotionPromptRequest) -> Dict[str, Any]:
-    """Synthesizes a crisp cinematic Video Motion Prompt for a single Storyboard Frame + Hero Product clip."""
+    """Synthesizes a 4-part commercial video prompt (REFERENCES / SEQUENCE / EACH SHOT / SOUND) for a Storyboard Frame clip."""
     primary = validate_hex_color(req.brandPalette.primaryHex)
     accent = validate_hex_color(req.brandPalette.accentHex)
     frame = req.frame
-    asset_names = ", ".join(w.name for w in req.worldAssets[:4])
     voice_directive = build_voice_prompt_directive(
         req.styleGuidelines.brandVoice,
         frame.voiceoverText or req.dialogue,
     )
+    ref_roles = build_default_reference_roles(
+        brand_name=req.styleGuidelines.brandName or "the brand",
+        has_storyboard_frame=bool(frame.imageAssetId) or True,
+        include_hero_product=req.includeHeroProduct,
+        world_assets=req.worldAssets,
+        angle_count=req.angleCount,
+    )
 
     def _deterministic() -> str:
-        hero_clause = (
-            f"RESTRICTION: Keep the canonical {req.styleGuidelines.brandName} hero product 100% rigid, optically anchored, and physically unaltered. "
-            if req.includeHeroProduct
-            else "Single continuous unbroken cinematic shot. "
-        )
-        mode_clause = (
-            "Use the first image (storyboard frame) as the starting frame and preserve the reference product and cast consistency throughout."
-            if req.generationMode == "i2v_first_frame"
-            else "Use the storyboard frame and hero product reference images as strict visual ingredients preserving composition, lighting, and object fidelity."
-        )
-        return (
-            f"{hero_clause}{mode_clause} "
-            f"{frame.cameraAngle} in {req.sceneHeading or frame.title}: {frame.visualPrompt[:220].rstrip('.')}. "
-            f"Preserve {primary} and {accent} brand highlights. {voice_directive}"
+        return build_commercial_video_prompt(
+            shot_title=frame.title,
+            duration_seconds=req.durationSeconds,
+            scene_heading=req.sceneHeading or frame.title,
+            camera_angle=frame.cameraAngle,
+            camera_trajectory=frame.cameraAngle,
+            visual_beat=frame.visualPrompt or req.scriptAction,
+            lighting_setup=f"calibrated commercial lighting preserving {primary} and {accent} brand accents",
+            audio_cue=f"Natural tactile studio foley matching {req.sceneHeading or frame.title}",
+            dialogue=frame.voiceoverText or req.dialogue,
+            palette=req.brandPalette,
+            guidelines=req.styleGuidelines,
+            generation_mode=req.generationMode,
+            ref_roles=ref_roles,
+            include_hero_product=req.includeHeroProduct,
+            music_cue=frame.musicCue,
+            music_title=req.musicTitle,
         )
 
     created = create_gemini_client(timeout_seconds=60)
@@ -1070,29 +1106,57 @@ def generate_frame_motion_prompt(req: AutoMotionPromptRequest) -> Dict[str, Any]
 
     try:
         client, _ = created
+        ref_lines = "\n".join(f"- Image {i} ({t}): {d}" for i, (t, d) in enumerate(ref_roles, start=1))
         user_text = (
-            f"Write ONE concise (45–85 words) Gemini Omni 1.2 Flash video motion prompt animating this storyboard shot.\n"
-            f"Scene: {req.sceneHeading}\n"
-            f"Shot Title: {frame.title}\n"
-            f"Visual Beat: {frame.visualPrompt}\n"
-            f"Camera Angle: {frame.cameraAngle}\n"
-            f"Mandatory Single-Voice Audio Rule: {voice_directive}\n"
-            f"Mode: {req.generationMode} ({'First Frame I2V from storyboard image' if req.generationMode == 'i2v_first_frame' else 'Reference Ingredients-to-Video combining storyboard frame + Hero Product'})\n"
-            f"Include Canonical Hero Product Rigidly: {req.includeHeroProduct} ({req.styleGuidelines.brandName})\n"
-            f"Supporting Assets: {asset_names or 'None'}\n"
-            f"Brand Colors: {primary}, {accent}\n"
-            f"Guardrails to avoid: {req.styleGuidelines.unacceptableUses}\n"
-            "Return ONLY the clean plain-text prompt (no quotes, no markdown)."
+            f"Write ONE structured 4-part commercial video prompt (`REFERENCES:`, `SEQUENCE:`, `EACH SHOT:`, `SOUND:`) "
+            f"animating this {req.durationSeconds}s brand commercial clip.\n\n"
+            f"ATTACHED REFERENCE SLOTS:\n{ref_lines}\n\n"
+            f"BRAND: {req.styleGuidelines.brandName} ({req.styleGuidelines.tagline})\n"
+            f"SCENE: {req.sceneHeading}\n"
+            f"SHOT TITLE: {frame.title}\n"
+            f"CAMERA FRAMING: {frame.cameraAngle}\n"
+            f"VISUAL BEAT & ACTION: {frame.visualPrompt or req.scriptAction}\n"
+            f"SCRIPT DIALOGUE / VO: {frame.voiceoverText or req.dialogue or '(none — open visual reveal beat)'}\n"
+            f"MUSIC DYNAMICS CUE: {(frame.musicCue or ('duck' if (frame.voiceoverText or req.dialogue) else 'swell')).upper()}"
+            f"{f' (Score: {req.musicTitle})' if req.musicTitle else ''}\n"
+            f"MANDATORY SINGLE-VOICE AUDIO RULE: {voice_directive}\n"
+            f"GENERATION MODE: {req.generationMode} ({'Use Image 1 as literal starting frame' if req.generationMode == 'i2v_first_frame' else 'Seamless loop' if req.generationMode == 'i2v_loop' else 'Multi-angle Reference Ingredients-to-Video'})\n"
+            f"BRAND COLORS: Primary {primary}, Accent {accent}, Dark {req.brandPalette.neutralDarkHex}\n"
+            f"GUARDRAILS TO AVOID: {req.styleGuidelines.unacceptableUses}\n\n"
+            "Return ONLY clean plain text starting with `REFERENCES:` (no markdown code fences, no quotes)."
         )
         interaction = client.interactions.create(
             model="gemini-4-hydrogen",
-            system_instruction="You are a Commercial Video Director writing precision motion prompts for Gemini Omni 1.2 Flash.",
+            system_instruction=COMMERCIAL_VIDEO_PROMPT_SYSTEM_INSTRUCTION,
             input=user_text,
             generation_config={"thinking_level": "low", "max_output_tokens": 32768},
         )
         out = (interaction.output_text or "").strip().strip('"').strip("'")
-        if len(out) >= 20:
+        out = re.sub(r"^```(?:\w+)?\s*", "", out)
+        out = re.sub(r"\s*```$", "", out).strip()
+        if len(out) >= 40 and has_four_part_structure(out):
             return {"mode": "live_gemini", "prompt": out}
+        if len(out) >= 20:
+            upgraded = ensure_four_part_video_prompt(
+                out,
+                shot_title=frame.title,
+                duration_seconds=req.durationSeconds,
+                scene_heading=req.sceneHeading or frame.title,
+                camera_angle=frame.cameraAngle,
+                camera_trajectory=frame.cameraAngle,
+                visual_beat=frame.visualPrompt or req.scriptAction,
+                lighting_setup=f"calibrated commercial lighting preserving {primary} and {accent} highlights",
+                audio_cue=f"Natural tactile studio foley matching {req.sceneHeading or frame.title}",
+                dialogue=frame.voiceoverText or req.dialogue,
+                palette=req.brandPalette,
+                guidelines=req.styleGuidelines,
+                generation_mode=req.generationMode,
+                live_ref_roles=ref_roles,
+                include_hero_product=req.includeHeroProduct,
+                music_cue=frame.musicCue,
+                music_title=req.musicTitle,
+            )
+            return {"mode": "live_gemini", "prompt": upgraded}
     except Exception as exc:
         logger.warning("Auto motion prompt fell back to deterministic builder: %s", sanitize_error(exc))
 
@@ -1117,15 +1181,29 @@ def render_shot_video(req: RenderShotRequest) -> Dict[str, Any]:
     # - When no Storyboard Frame exists:
     #     Slot 1 = Canonical Hero Product (if present) or first World Asset
     #     Slots 2..6 = 3D Product Angles + Matching World Assets
-    ordered_refs: List[Tuple[Path, str, str]] = []
+    ordered_refs: List[Tuple[Path, str, str, str]] = []
     seen_ids: set[str] = set()
+    active_guidelines = req.styleGuidelines or StyleGuidelinesModel()
+    if req.brandVoice:
+        active_guidelines = active_guidelines.model_copy(update={"brandVoice": req.brandVoice})
+    brand_label = (active_guidelines.brandName or "the brand").strip()
 
     if storyboard_res and req.storyboardFrameAssetId:
-        ordered_refs.append((storyboard_res[0], storyboard_res[1], "storyboard scene composition frame"))
+        ordered_refs.append((
+            storyboard_res[0],
+            storyboard_res[1],
+            "Storyboard Keyframe",
+            "Establishes opening framing, camera height, set layout, and brand lighting mood.",
+        ))
         seen_ids.add(req.storyboardFrameAssetId)
 
     if hero_res and req.heroAssetId and req.includeHeroProduct and req.heroAssetId not in seen_ids:
-        ordered_refs.append((hero_res[0], hero_res[1], "rigid canonical hero product (preserve exact 3D silhouette, labels, and colors)"))
+        ordered_refs.append((
+            hero_res[0],
+            hero_res[1],
+            f"Canonical Hero Product — {brand_label}",
+            "Defines exact rigid 3D silhouette, proportions, surface finish, and logo geometry; keep optically anchored with zero warping or label drift.",
+        ))
         seen_ids.add(req.heroAssetId)
 
     for w in req.worldAssetRefs:
@@ -1135,9 +1213,16 @@ def render_shot_video(req: RenderShotRequest) -> Dict[str, Any]:
             continue
         wres = _resolve_asset_file(w.imageAssetId)
         if wres:
-            ordered_refs.append((wres[0], wres[1], f"{w.category} '{w.name}' reference"))
+            if w.category == "character":
+                w_job = f"Locks {w.name}'s facial identity, hair, and wardrobe proportions consistently across the clip."
+            elif w.category == "location":
+                w_job = f"Defines where we are standing and locks the {w.name} spatial environment and depth."
+            else:
+                w_job = f"Locks exact materials, shape, and scale of prop '{w.name}' in-scene."
+            ordered_refs.append((wres[0], wres[1], f"{w.category.title()} — {w.name}", w_job))
             seen_ids.add(w.imageAssetId)
 
+    angle_idx = 2
     for aid in req.angleAssetIds:
         if len(ordered_refs) >= 6:
             break
@@ -1145,18 +1230,57 @@ def render_shot_video(req: RenderShotRequest) -> Dict[str, Any]:
             continue
         ares = _resolve_asset_file(aid)
         if ares:
-            ordered_refs.append((ares[0], ares[1], "product 3D angle reference"))
+            ordered_refs.append((
+                ares[0],
+                ares[1],
+                f"Hero Product 3D Angle #{angle_idx}",
+                f"Locks accurate side/rear/top 3D geometry of the {brand_label} product during camera motion.",
+            ))
             seen_ids.add(aid)
+            angle_idx += 1
 
     # Guarantee at least Slot 1 if hero exists even when includeHeroProduct was toggled off and no storyboard exists
     if not ordered_refs and hero_res:
-        ordered_refs.append((hero_res[0], hero_res[1], "rigid canonical hero product"))
+        ordered_refs.append((
+            hero_res[0],
+            hero_res[1],
+            f"Canonical Hero Product — {brand_label}",
+            "Defines exact rigid 3D silhouette, surface materials, and logo geometry with zero warping.",
+        ))
+
+    live_ref_roles: List[Tuple[str, str]] = [(title, job) for _, _, title, job in ordered_refs[:6]]
+    structured_prompt = ensure_four_part_video_prompt(
+        req.shot.prompt or "",
+        shot_title=req.shot.title,
+        duration_seconds=req.shot.durationSeconds,
+        scene_heading=req.shot.sceneHeading or req.shot.title,
+        camera_angle=req.shot.role or "Eye-level commercial framing",
+        camera_trajectory=req.shot.cameraTrajectory,
+        visual_beat=req.shot.scriptAction or req.shot.backgroundScene,
+        lighting_setup=req.shot.lightingSetup,
+        audio_cue=req.shot.audioCue,
+        dialogue=req.shot.dialogue,
+        palette=req.brandPalette,
+        guidelines=active_guidelines,
+        generation_mode=req.generationMode,
+        live_ref_roles=live_ref_roles,
+        include_hero_product=req.includeHeroProduct,
+        music_cue=req.shot.musicCue,
+        music_title=req.musicTitle,
+    )
 
     # External provider dispatch
     if req.provider != "gemini_omni":
         if not ordered_refs:
             raise ValueError("Upload a Hero image or generate a Storyboard frame before using an external video provider.")
-        return _dispatch_external_provider(req, (ordered_refs[0][0], ordered_refs[0][1]), [(p, m) for p, m, _ in ordered_refs[1:]])
+        req_with_structured = req.model_copy(
+            update={"shot": req.shot.model_copy(update={"prompt": structured_prompt})}
+        )
+        return _dispatch_external_provider(
+            req_with_structured,
+            (ordered_refs[0][0], ordered_refs[0][1]),
+            [(p, m) for p, m, _, _ in ordered_refs[1:]],
+        )
 
     timeout_s = 900 if req.resolution == "4k" else 600
     created = create_gemini_client(timeout_seconds=timeout_s)
@@ -1216,12 +1340,7 @@ def render_shot_video(req: RenderShotRequest) -> Dict[str, Any]:
 
     input_parts: List[Dict[str, Any]] = []
     duration = req.shot.durationSeconds
-    prompt_text = (req.shot.prompt or "").strip()
-
-    # Enforce single locked brand voice directive identically on every clip
-    voice_directive = build_voice_prompt_directive(req.brandVoice, req.shot.dialogue)
-    if "locked single brand voiceover" not in prompt_text.lower() and "consistent single narrator voice" not in prompt_text.lower():
-        prompt_text = f"{prompt_text} {voice_directive}".strip()
+    prompt_text = structured_prompt
 
     if not ordered_refs:
         # Pure text-to-video when neither Hero nor Storyboard image exists yet
@@ -1231,27 +1350,10 @@ def render_shot_video(req: RenderShotRequest) -> Dict[str, Any]:
         first_part = _video_ref_image_part(client, auth_mode, ordered_refs[0][0], ordered_refs[0][1])
         input_parts.append(first_part)
         input_parts.append(first_part)
-        if "starting frame" not in prompt_text.lower():
-            prompt_text += " Use this image as both the starting frame and the final frame."
-    elif req.generationMode == "i2v_first_frame":
-        role_bindings: List[str] = []
-        for idx, (rpath, rmime, rlabel) in enumerate(ordered_refs[:6], start=1):
-            input_parts.append(_video_ref_image_part(client, auth_mode, rpath, rmime))
-            if idx == 1:
-                role_bindings.append(f"Use Image 1 ({rlabel}) as the literal starting frame")
-            else:
-                role_bindings.append(f"Image {idx} is the {rlabel}")
-        prompt_text = f"{prompt_text} Visual reference roles: {'; '.join(role_bindings)}."
     else:
-        # True Ingredients / Reference-to-Video (R2V): Storyboard Frame + Hero Product + Supporting Assets (up to 6)
-        role_bindings = []
-        for idx, (rpath, rmime, rlabel) in enumerate(ordered_refs[:6], start=1):
+        # Attach all reference images in exact order matching Image 1..N in the REFERENCES: header above
+        for rpath, rmime, _, _ in ordered_refs[:6]:
             input_parts.append(_video_ref_image_part(client, auth_mode, rpath, rmime))
-            role_bindings.append(f"Image {idx} is the {rlabel}")
-        prompt_text = (
-            f"{prompt_text} Visual ingredient bindings (use as reference ingredients rather than static frames): "
-            f"{'; '.join(role_bindings)}."
-        )
 
     input_parts.append({"type": "text", "text": prompt_text})
 

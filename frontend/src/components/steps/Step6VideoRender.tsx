@@ -20,6 +20,7 @@ import {
 import { DEFAULT_BRAND_VOICE } from '../../constants';
 import { api } from '../../lib/api';
 import { renderStudioPreviewClip } from '../../lib/videoCompositor';
+import { buildDefaultCommercialVideoPrompt, parseFourPartVideoPrompt } from '../../lib/videoPrompt';
 import { playAudioUrl, speakBrowserVoicePreview, stopVoiceAudition } from '../../lib/voicePreview';
 import type { CampaignState, StoryboardFrame, StoryboardShot, WorldAsset } from '../../types';
 
@@ -108,9 +109,6 @@ export const Step6VideoRender: React.FC<Step6Props> = ({
           const clipKey = `${shot.id}::${frame.id}`;
           const defaultHero = true; // Hero product is always available as an ingredient (user can toggle off per clip)
           const includeHero = heroToggleOverride[clipKey] ?? defaultHero;
-          const fallbackPrompt =
-            frame.videoMotionPrompt ||
-            `${frame.visualPrompt || shot.scriptAction || shot.backgroundScene} Camera: ${frame.cameraAngle}. Preserve canonical ${campaign.styleGuidelines.brandName} product geometry and ${campaign.brandPalette.primaryHex} highlights.`;
           // Assign scene dialogue cleanly to first frame unless overridden per frame
           const defaultVoText =
             frame.voiceoverText !== undefined
@@ -118,6 +116,28 @@ export const Step6VideoRender: React.FC<Step6Props> = ({
               : fi === 0
               ? shot.dialogue || ''
               : '';
+          const fallbackPrompt =
+            frame.videoMotionPrompt ||
+            buildDefaultCommercialVideoPrompt({
+              shotTitle: frame.title,
+              durationSeconds: campaign.targetDurationSeconds || shot.durationSeconds,
+              sceneHeading: shot.sceneHeading || shot.title,
+              cameraAngle: frame.cameraAngle,
+              cameraTrajectory: shot.cameraTrajectory,
+              visualBeat: frame.visualPrompt || shot.scriptAction || shot.backgroundScene,
+              lightingSetup: shot.lightingSetup,
+              dialogue: defaultVoText,
+              palette: campaign.brandPalette,
+              guidelines: campaign.styleGuidelines,
+              voice: lockedVoice,
+              music: campaign.brandMusic,
+              musicCue: frame.musicCue || shot.musicCue,
+              generationMode: campaign.generationMode,
+              hasStoryboardFrame: Boolean(frame.imageAssetId),
+              includeHeroProduct: Boolean(campaign.heroAsset) && includeHero,
+              worldAssets: sceneWorld,
+              angleCount: shot.assignedAngleIds.length || Math.min(2, campaign.productAngles.length),
+            });
 
           list.push({
             clipKey,
@@ -158,7 +178,26 @@ export const Step6VideoRender: React.FC<Step6Props> = ({
           cameraAndMotion: shot.cameraTrajectory,
           motionPrompt:
             shot.prompt ||
-            `RESTRICTION: Rigid product body. ${shot.cameraTrajectory} in ${shot.backgroundScene}. ${shot.lightingSetup}.`,
+            buildDefaultCommercialVideoPrompt({
+              shotTitle: shot.title,
+              durationSeconds: campaign.targetDurationSeconds || shot.durationSeconds,
+              sceneHeading: shot.sceneHeading || shot.title,
+              cameraAngle: shot.role || 'Eye-level commercial hero framing',
+              cameraTrajectory: shot.cameraTrajectory,
+              visualBeat: shot.scriptAction || shot.backgroundScene,
+              lightingSetup: shot.lightingSetup,
+              dialogue: shot.dialogue || '',
+              palette: campaign.brandPalette,
+              guidelines: campaign.styleGuidelines,
+              voice: lockedVoice,
+              music: campaign.brandMusic,
+              musicCue: shot.musicCue,
+              generationMode: campaign.generationMode,
+              hasStoryboardFrame: Boolean(shot.previewImageAssetId),
+              includeHeroProduct: Boolean(campaign.heroAsset) && includeHero,
+              worldAssets: sceneWorld,
+              angleCount: shot.assignedAngleIds.length || Math.min(2, campaign.productAngles.length),
+            }),
           voiceoverText: shot.dialogue || '',
           voiceoverAssetId: shot.voiceoverAssetId || null,
           voiceoverUrl: shot.voiceoverUrl || null,
@@ -172,7 +211,19 @@ export const Step6VideoRender: React.FC<Step6Props> = ({
       }
     }
     return list;
-  }, [campaign.shots, campaign.worldAssets, campaign.heroAsset, campaign.brandPalette.primaryHex, campaign.styleGuidelines.brandName, heroToggleOverride]);
+  }, [
+    campaign.shots,
+    campaign.worldAssets,
+    campaign.heroAsset,
+    campaign.productAngles,
+    campaign.brandPalette,
+    campaign.styleGuidelines,
+    campaign.brandMusic,
+    campaign.generationMode,
+    campaign.targetDurationSeconds,
+    lockedVoice,
+    heroToggleOverride,
+  ]);
 
   const visibleClips = useMemo(
     () => (sceneFilter === 'all' ? allClips : allClips.filter((c) => c.shot.id === sceneFilter)),
@@ -305,6 +356,9 @@ export const Step6VideoRender: React.FC<Step6Props> = ({
         generationMode: campaign.generationMode,
         includeHeroProduct: item.includeHeroProduct,
         worldAssets: item.matchedWorldAssets,
+        durationSeconds: campaign.targetDurationSeconds || item.shot.durationSeconds,
+        angleCount: item.shot.assignedAngleIds.length || Math.min(2, campaign.productAngles.length),
+        musicTitle: campaign.brandMusic?.enabled ? campaign.brandMusic.title : null,
       });
       patchClipResult(item, { motionPrompt: res.prompt });
     } catch (err) {
@@ -342,7 +396,9 @@ export const Step6VideoRender: React.FC<Step6Props> = ({
         worldAssetRefs: item.matchedWorldAssets.slice(0, 3),
         shot: shotPayload,
         brandPalette: campaign.brandPalette,
+        styleGuidelines: campaign.styleGuidelines,
         brandVoice: lockedVoice,
+        musicTitle: campaign.brandMusic?.enabled ? campaign.brandMusic.title : null,
         aspectRatio: campaign.aspectRatio,
         resolution: campaign.resolution,
         generationMode: campaign.generationMode,
@@ -784,12 +840,15 @@ export const Step6VideoRender: React.FC<Step6Props> = ({
                     </p>
                   </div>
 
-                  {/* Video Motion Prompt Block */}
+                  {/* Video Motion Prompt Block (4-Part: REFERENCES / SEQUENCE / EACH SHOT / SOUND) */}
                   <div className="space-y-1.5 pt-2.5 border-t border-white/[0.06]">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-300">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
                         <Sparkles className="h-3 w-3 text-zinc-400" />
-                        Video Motion Prompt
+                        <span>Video Prompt</span>
+                        <span className="rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 font-mono-tech text-[9px] text-zinc-400">
+                          4-Part
+                        </span>
                       </span>
                       <div className="flex items-center gap-3 text-[11px]">
                         <button
@@ -816,16 +875,35 @@ export const Step6VideoRender: React.FC<Step6Props> = ({
 
                     {isEditingPrompt ? (
                       <textarea
-                        rows={3}
+                        rows={10}
                         value={item.motionPrompt}
                         onChange={(e) => patchClipResult(item, { motionPrompt: e.target.value })}
                         className="studio-input w-full rounded-lg px-3 py-2 font-mono-tech text-[11px] leading-relaxed"
                       />
-                    ) : (
-                      <div className="rounded-lg border border-white/[0.05] bg-[#0C0C0F] px-3 py-2 text-[11px] text-zinc-400 leading-relaxed line-clamp-3">
-                        &ldquo;{item.motionPrompt}&rdquo;
-                      </div>
-                    )}
+                    ) : (() => {
+                      const parsedSections = parseFourPartVideoPrompt(item.motionPrompt);
+                      if (!parsedSections) {
+                        return (
+                          <div className="rounded-lg border border-white/[0.05] bg-[#0C0C0F] px-3 py-2 text-[11px] text-zinc-400 leading-relaxed line-clamp-4">
+                            {item.motionPrompt}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="rounded-lg border border-white/[0.06] bg-[#0C0C0F] divide-y divide-white/[0.05] max-h-44 overflow-y-auto">
+                          {parsedSections.map((sec) => (
+                            <div key={sec.key} className="px-3 py-2 space-y-0.5">
+                              <div className="font-mono-tech text-[9px] uppercase tracking-wider text-zinc-300 font-semibold">
+                                {sec.key}
+                              </div>
+                              <div className="text-[11px] text-zinc-400 leading-relaxed whitespace-pre-line">
+                                {sec.body}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Single Locked Voiceover Track Strip */}

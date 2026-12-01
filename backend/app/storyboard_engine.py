@@ -25,6 +25,7 @@ from .database import insert_media_asset
 from .gemini_client import create_gemini_client, generate_gemini_image, is_gemini_configured
 from .models import PlanSceneStoryboardRequest, RenderStoryboardFrameRequest
 from .security import MEDIA_DIR, safe_resolve_path, sanitize_error, validate_hex_color
+from .video_prompt_builder import build_commercial_video_prompt, has_four_part_structure
 
 logger = logging.getLogger("brandcraft.storyboard")
 
@@ -101,12 +102,34 @@ def _plan_scene_local(req: PlanSceneStoryboardRequest) -> Dict[str, Any]:
             f"{cam} in {shot.sceneHeading or shot.title}. {beat_text}{hero_clause} "
             f"Lighting: {shot.lightingSetup}. Visual style: {req.visualStyle}."
         )
+        frame_vo = shot.dialogue if i == 0 else ""
+        motion_prompt = build_commercial_video_prompt(
+            shot_title=title,
+            duration_seconds=shot.durationSeconds,
+            scene_heading=shot.sceneHeading or shot.title,
+            camera_angle=cam,
+            camera_trajectory=shot.cameraTrajectory,
+            visual_beat=beat_text,
+            lighting_setup=shot.lightingSetup,
+            audio_cue=shot.audioCue,
+            dialogue=frame_vo,
+            palette=req.brandPalette,
+            guidelines=req.styleGuidelines,
+            generation_mode=req.generationMode,
+            has_storyboard_frame=True,
+            include_hero_product=features_hero or bool(req.heroAssetId),
+            world_assets=matched_world,
+            angle_count=len(shot.assignedAngleIds),
+            music_cue=shot.musicCue,
+        )
 
         frames.append({
             "id": f"frm_{shot.index}_{i + 1}_{uuid.uuid4().hex[:5]}",
             "index": i + 1,
             "title": title,
             "visualPrompt": visual_prompt[:800],
+            "videoMotionPrompt": motion_prompt[:3800],
+            "voiceoverText": frame_vo,
             "cameraAngle": cam,
             "featuresHeroProduct": features_hero,
             "worldAssetIds": matched_ids,
@@ -116,11 +139,14 @@ def _plan_scene_local(req: PlanSceneStoryboardRequest) -> Dict[str, Any]:
 
     ref_count = min(6, 1 + len(shot.assignedAngleIds) + len(matched_world))
     r2v_prompt = _build_deterministic_r2v_prompt(
-        shot, req.brandPalette, req.styleGuidelines, req.generationMode, ref_count
+        shot,
+        req.brandPalette,
+        req.styleGuidelines,
+        req.generationMode,
+        ref_count,
+        world_assets=matched_world,
+        has_storyboard_frame=True,
     )
-    if matched_world:
-        names = ", ".join(f"{w.category} '{w.name}'" for w in matched_world[:4])
-        r2v_prompt = f"{r2v_prompt} Scene visual references: {names}."
     lint = lint_shot_prompt(r2v_prompt, primary, has_angles=ref_count > 1)
 
     return {
@@ -186,7 +212,10 @@ def plan_scene_storyboard(req: PlanSceneStoryboardRequest) -> Dict[str, Any]:
         "RULES:\n"
         "1. Break the scene chronologically into vivid 2–4 word frame titles (like 'Sunlit Shoreline', 'Building the Castle', 'Hero Product Reveal').\n"
         "2. Set featuresHeroProduct=true on at least 1 key frame (or more when natural) so the exact rigid Canonical Hero Product is integrated organically into the scene story.\n"
-        "3. Also write `scenePrompt`: a strict 40-75 word Omni 1.2 Flash R2V video prompt starting with 'RESTRICTION: Rigid, optically anchored product body.'\n"
+        "3. Also write `scenePrompt`: a structured 4-part commercial video prompt containing these exact uppercase headers in order: "
+        "`REFERENCES:` (explicit job for each attached image), `SEQUENCE:` (clip duration, unbroken take, rigid product permanence & brand colors), "
+        "`EACH SHOT:` (Start Frame, Action & Motion in chronological order specifying what moves vs stays still, Stopping Cue & End Moment), "
+        "and `SOUND:` (chronological foley + locked single voice / music ducking cue).\n"
         "Output strict valid JSON."
     )
     parts.append({"type": "text", "text": prompt})
@@ -205,22 +234,54 @@ def plan_scene_storyboard(req: PlanSceneStoryboardRequest) -> Dict[str, Any]:
             frames = []
             for i in range(req.frameCount):
                 rf = raw_frames[i]
+                f_title = str(rf["title"])[:60]
+                f_cam = str(rf["cameraAngle"])[:80]
+                f_visual = str(rf["visualPrompt"])[:800]
+                f_hero = bool(rf.get("featuresHeroProduct", False))
+                f_vo = shot.dialogue if i == 0 else ""
+                f_motion = build_commercial_video_prompt(
+                    shot_title=f_title,
+                    duration_seconds=shot.durationSeconds,
+                    scene_heading=shot.sceneHeading or shot.title,
+                    camera_angle=f_cam,
+                    camera_trajectory=shot.cameraTrajectory,
+                    visual_beat=f_visual,
+                    lighting_setup=shot.lightingSetup,
+                    audio_cue=shot.audioCue,
+                    dialogue=f_vo,
+                    palette=req.brandPalette,
+                    guidelines=req.styleGuidelines,
+                    generation_mode=req.generationMode,
+                    has_storyboard_frame=True,
+                    include_hero_product=f_hero or bool(req.heroAssetId),
+                    world_assets=matched_world,
+                    angle_count=len(shot.assignedAngleIds),
+                    music_cue=shot.musicCue,
+                )
                 frames.append({
                     "id": f"frm_{shot.index}_{i + 1}_{uuid.uuid4().hex[:5]}",
                     "index": i + 1,
-                    "title": str(rf["title"])[:60],
-                    "cameraAngle": str(rf["cameraAngle"])[:80],
-                    "visualPrompt": str(rf["visualPrompt"])[:800],
-                    "featuresHeroProduct": bool(rf.get("featuresHeroProduct", False)),
+                    "title": f_title,
+                    "cameraAngle": f_cam,
+                    "visualPrompt": f_visual,
+                    "videoMotionPrompt": f_motion[:3800],
+                    "voiceoverText": f_vo,
+                    "featuresHeroProduct": f_hero,
                     "worldAssetIds": matched_ids,
                     "imageAssetId": None,
                     "imageUrl": None,
                 })
             scene_prompt = str(parsed.get("scenePrompt", "")).strip()
             ref_count = min(6, 1 + len(shot.assignedAngleIds) + len(matched_world))
-            if not scene_prompt:
+            if not scene_prompt or not has_four_part_structure(scene_prompt):
                 scene_prompt = _build_deterministic_r2v_prompt(
-                    shot, req.brandPalette, req.styleGuidelines, req.generationMode, ref_count
+                    shot,
+                    req.brandPalette,
+                    req.styleGuidelines,
+                    req.generationMode,
+                    ref_count,
+                    world_assets=matched_world,
+                    has_storyboard_frame=True,
                 )
             lint = lint_shot_prompt(scene_prompt, primary, has_angles=ref_count > 1)
             return {

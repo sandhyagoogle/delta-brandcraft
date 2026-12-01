@@ -115,8 +115,8 @@ class StoryboardFrameModel(BaseModel):
     id: str = Field(max_length=64)
     index: int = Field(ge=1, le=8)
     title: str = Field(max_length=120)
-    visualPrompt: str = Field(default="", max_length=1200)
-    videoMotionPrompt: str = Field(default="", max_length=1500)
+    visualPrompt: str = Field(default="", max_length=1500)
+    videoMotionPrompt: str = Field(default="", max_length=4000)
     voiceoverText: str = Field(default="", max_length=1000)
     voiceoverAssetId: Optional[str] = Field(default=None, max_length=64)
     voiceoverUrl: Optional[str] = Field(default=None, max_length=300)
@@ -156,7 +156,7 @@ class StoryboardShotModel(BaseModel):
     frames: List[StoryboardFrameModel] = Field(default_factory=list, max_length=8)
     assignedAngleIds: List[str] = Field(default_factory=list, max_length=5)
     assignedWorldAssetIds: List[str] = Field(default_factory=list, max_length=6)
-    prompt: str = Field(default="", max_length=1500)
+    prompt: str = Field(default="", max_length=4000)
     previewImageAssetId: Optional[str] = Field(default=None, max_length=64)
     renderedVideoAssetId: Optional[str] = Field(default=None, max_length=64)
     renderedVideoUrl: Optional[str] = Field(default=None, max_length=300)
@@ -283,6 +283,9 @@ class AutoMotionPromptRequest(BaseModel):
     generationMode: Literal["r2v", "i2v_first_frame", "i2v_loop"] = "r2v"
     includeHeroProduct: bool = True
     worldAssets: List[WorldAssetModel] = Field(default_factory=list, max_length=8)
+    durationSeconds: int = Field(default=4, ge=3, le=15)
+    angleCount: int = Field(default=0, ge=0, le=5)
+    musicTitle: Optional[str] = Field(default=None, max_length=120)
 
 
 class RenderShotRequest(BaseModel):
@@ -293,7 +296,9 @@ class RenderShotRequest(BaseModel):
     worldAssetRefs: List[WorldAssetModel] = Field(default_factory=list, max_length=6)
     shot: StoryboardShotModel
     brandPalette: BrandPaletteModel
+    styleGuidelines: Optional[StyleGuidelinesModel] = None
     brandVoice: Optional[BrandVoiceConfig] = None
+    musicTitle: Optional[str] = Field(default=None, max_length=120)
     aspectRatio: Literal["16:9", "9:16"] = "16:9"
     resolution: Literal["360p", "720p", "1080p", "4k"] = "720p"
     generationMode: Literal["r2v", "i2v_first_frame", "i2v_loop"] = "r2v"
