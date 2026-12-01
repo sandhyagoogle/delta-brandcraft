@@ -302,6 +302,8 @@ export interface CoreSkillItem {
   stages: string[];
   models: string[];
   sourceFiles: string[];
+  skillFile?: string;
+  whenToUse?: string;
   adaptation: string;
   summary: string;
 }
@@ -311,6 +313,8 @@ export interface AdFormatItem {
   name: string;
   badge: string;
   sourceSkill: string;
+  skillFile?: string;
+  whenToUse?: string;
   description: string;
   recommendedTransition: TransitionStyle;
   recommendedMusicPreset: string;
@@ -323,6 +327,8 @@ export interface SpecialistSkillItem {
   category: string;
   stages: string[];
   sourceFile: string;
+  skillFile?: string;
+  whenToUse?: string;
   description: string;
 }
 

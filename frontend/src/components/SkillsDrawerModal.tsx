@@ -99,10 +99,13 @@ export const SkillsDrawerModal: React.FC<SkillsDrawerModalProps> = ({
                         ))}
                       </div>
                     </div>
-                    <p className="text-[11px] text-zinc-400 leading-relaxed">{sk.summary}</p>
-                    <div className="flex items-center gap-1.5 pt-1 text-[10px] text-zinc-500 font-mono-tech truncate">
-                      <Cpu className="h-3 w-3 shrink-0 text-zinc-600" />
-                      <span className="truncate">{sk.models.join(' · ')}</span>
+                    <p className="text-[11px] text-zinc-400 leading-relaxed">{sk.whenToUse || sk.summary}</p>
+                    <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-zinc-500 font-mono-tech">
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        <Cpu className="h-3 w-3 shrink-0 text-zinc-600" />
+                        <span className="truncate">{sk.models.join(' · ')}</span>
+                      </span>
+                      {sk.skillFile && <span className="shrink-0 text-zinc-600">{sk.skillFile}</span>}
                     </div>
                   </div>
                 ))}
@@ -122,6 +125,7 @@ export const SkillsDrawerModal: React.FC<SkillsDrawerModalProps> = ({
                       key={fmt.id}
                       type="button"
                       onClick={() => onSelectAdFormat(fmt.id)}
+                      title={fmt.whenToUse || fmt.description}
                       className={`rounded-xl border p-3 text-left transition-all ${
                         selected
                           ? 'border-white/70 bg-white/[0.07]'
@@ -182,10 +186,12 @@ export const SkillsDrawerModal: React.FC<SkillsDrawerModalProps> = ({
                           <Check className="h-3 w-3 stroke-[3]" />
                         </span>
                       </div>
-                      <p className="mt-2 text-[11px] text-zinc-400 leading-relaxed">{sp.description}</p>
+                      <p className="mt-2 text-[11px] text-zinc-400 leading-relaxed">
+                        {sp.whenToUse || sp.description}
+                      </p>
                       <div className="mt-1.5 inline-flex items-center gap-1 font-mono-tech text-[9px] text-zinc-600">
                         <Layers className="h-2.5 w-2.5" />
-                        <span>Adapted from {sp.sourceFile}</span>
+                        <span>{sp.skillFile || sp.sourceFile}</span>
                       </div>
                     </button>
                   );
