@@ -11,6 +11,7 @@ from .gemini_client import create_gemini_client
 from .models import DirectAudioPlanRequest, GenerateMusicRequest
 from .music_engine import MUSIC_PRESETS, MUSIC_PRESETS_BY_ID, generate_commercial_music, resolve_music_preset
 from .security import sanitize_error
+from .skills_registry import get_audio_skill_directive, resolve_ad_format
 from .voice_engine import VOICE_PRESETS, VOICE_PRESETS_BY_ID, resolve_voice_preset
 
 logger = logging.getLogger("brandcraft.audio_director")
@@ -99,6 +100,14 @@ def _heuristic_audio_direction(req: DirectAudioPlanRequest, targets: List[Dict[s
         voice_id, music_id = "Leda", "kinetic_athletic"
         voice_rationale = "Selected Leda for crisp, kinetic athletic drive that matches fast-paced visual momentum."
         music_rationale = "Momentum Drive delivers a propulsive rhythmic bass bed that ducks tightly under punchy voice lines and surges between cuts."
+    elif req.adFormat == "beat_synced_ad":
+        voice_id, music_id = "Leda", "kinetic_athletic"
+        voice_rationale = "Selected Leda for crisp, beat-tight commercial delivery matching Beat-Synced Brand Ad pacing."
+        music_rationale = "Momentum Drive locks energetic rhythmic momentum to cuts while ducking tightly under concise narration."
+    elif req.adFormat == "social_ugc":
+        voice_id, music_id = "Puck", "playful_spark"
+        voice_rationale = "Selected Puck for bright, approachable social-native energy that hooks viewers in the first second."
+        music_rationale = "Bright Pop Spark adds buoyant modern bounce that ducks cleanly under conversational VO."
     elif any(w in blob for w in ("apple", "iphone", "leica", "titanium", "precision", "tech", "hardware", "camera", "optics", "xbox")):
         voice_id, music_id = "Charon", "tech_keynote"
         voice_rationale = "Selected Charon for calm, minimalist precision and effortless keynote authority."
@@ -222,11 +231,13 @@ def direct_commercial_audio(req: DirectAudioPlanRequest) -> Dict[str, Any]:
             for t in targets
         )
 
+        audio_skill = get_audio_skill_directive(req.adFormat)
         system_prompt = (
             "You are an award-winning Executive Commercial Audio Director working inside Google Flow / BrandCraft Studio. "
             "Your job is to cast ONE cohesive narrator voice, design ONE bespoke instrumental background music track, "
             "write crisp duration-calibrated commercial narration lines for the clips, and choreograph how the music rises "
             "(swells) and lowers (ducks) dynamically around the voice so the commercial sounds cinema-grade.\n\n"
+            f"{audio_skill}\n\n"
             "STRICT RULES:\n"
             "1. Choose voiceId STRICTLY from the allowed voice catalog.\n"
             "2. Choose musicPresetId STRICTLY from the allowed music preset catalog, and write a rich bespoke instrumental musicPrompt (NO vocals/lyrics in music).\n"

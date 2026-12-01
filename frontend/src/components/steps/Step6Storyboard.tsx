@@ -63,6 +63,8 @@ export const Step6Storyboard: React.FC<Step6StoryboardProps> = ({
         worldAssets: sceneWorld,
         brandPalette: campaign.brandPalette,
         styleGuidelines: campaign.styleGuidelines,
+        adFormat: campaign.adFormat,
+        activeSkills: campaign.activeSkills,
       });
 
       onUpdate((prev) => ({
@@ -102,6 +104,8 @@ export const Step6Storyboard: React.FC<Step6StoryboardProps> = ({
         styleGuidelines: campaign.styleGuidelines,
         generationMode: campaign.generationMode,
         reasoningModel: campaign.reasoningModel,
+        adFormat: campaign.adFormat,
+        activeSkills: campaign.activeSkills,
       });
 
       onUpdate((prev) => ({
@@ -186,6 +190,8 @@ export const Step6Storyboard: React.FC<Step6StoryboardProps> = ({
           aspectRatio: campaign.aspectRatio,
           shots: campaign.shots,
           reasoningModel: campaign.reasoningModel,
+          adFormat: campaign.adFormat,
+          activeSkills: campaign.activeSkills,
         });
         const map = new Map(res.results.map((r) => [r.shotId, r]));
         onUpdate((prev) => ({

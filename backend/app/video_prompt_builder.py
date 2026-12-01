@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .models import BrandPaletteModel, BrandVoiceConfig, StyleGuidelinesModel, WorldAssetModel
 from .security import validate_hex_color
+from .skills_registry import resolve_ad_format, resolve_specialist_skills
 from .voice_engine import clean_narration_text, resolve_voice_preset
 
 REQUIRED_SECTION_HEADERS = ("REFERENCES:", "SEQUENCE:", "EACH SHOT:", "SOUND:")
@@ -153,6 +154,8 @@ def build_commercial_video_prompt(
     angle_count: int = 0,
     music_cue: Optional[str] = None,
     music_title: Optional[str] = None,
+    ad_format_id: Optional[str] = None,
+    active_skill_ids: Optional[Sequence[str]] = None,
 ) -> str:
     """
     Constructs a high-precision, director-grade 4-part commercial video prompt:
@@ -178,6 +181,10 @@ def build_commercial_video_prompt(
     # 1. REFERENCES
     references_section = _format_references_block(roles, brand, generation_mode)
 
+    ad_fmt = resolve_ad_format(ad_format_id)
+    specialists = resolve_specialist_skills(active_skill_ids)
+    spec_ids = {s["id"] for s in specialists}
+
     # 2. SEQUENCE
     if generation_mode == "i2v_loop":
         take_org = "Seamless looping single unbroken take (continuous time, returns cleanly to opening framing)"
@@ -185,18 +192,20 @@ def build_commercial_video_prompt(
         take_org = "Single unbroken continuous take (continuous time, zero unintended jump cuts)"
 
     rigid_rule = (
-        f"RESTRICTION: The canonical {brand} hero product stays physically rigid, optically anchored, and stationary "
-        "while only the camera and studio light move — zero morphing, warping, or label distortion."
+        f"RESTRICTION: One shot, one clear job. The canonical {brand} hero product stays physically rigid, optically anchored, and stationary "
+        "while only the camera and studio light move — zero morphing, warping, duplicate props, or label distortion."
         if include_hero_product
-        else "Maintain strict physical continuity and natural motion discipline with zero warping or morphing."
+        else "One shot, one clear job. Maintain strict physical continuity with zero warping, prop multiplication, or background bleed."
     )
     guardrail_hint = (guidelines.unacceptableUses or "").strip()[:160]
     avoid_clause = f" Avoid: {guardrail_hint.rstrip('.')}." if guardrail_hint else ""
+    style_tags = ", ".join(s["name"] for s in specialists)
+    skill_clause = f" Active Director Skills: {style_tags}." if style_tags else ""
 
     sequence_section = (
         "SEQUENCE:\n"
-        f"{dur}s continuous commercial clip. {take_org}. {rigid_rule} "
-        f"Brand color lock: {primary} primary, {accent} accent highlights, grounded against {dark_hex} depth.{avoid_clause}"
+        f"{dur}s continuous commercial clip ({ad_fmt['name']}). {take_org}. {rigid_rule} "
+        f"Brand color lock: {primary} primary, {accent} accent highlights, grounded against {dark_hex} depth.{skill_clause}{avoid_clause}"
     )
 
     # 3. EACH SHOT (Start Frame -> Action & Motion -> Stopping Cue & End Moment)
@@ -214,15 +223,30 @@ def build_commercial_video_prompt(
     else:
         start_anchor = f"{clean_cam_angle} inside {clean_scene}, illuminated by {clean_light}."
 
+    skill_motion_notes: List[str] = []
+    if "ai_actor_emotion" in spec_ids:
+        skill_motion_notes.append("Talent expresses via subtle involuntary micro-movements (gaze shift, 1mm eyelid lift, quiet breath) with restrained composure.")
+    if "path_control_camera" in spec_ids:
+        skill_motion_notes.append("Follow one uninterrupted spatial camera path from foreground anchor to hero destination.")
+    if "claymation_stopmotion" in spec_ids:
+        skill_motion_notes.append("Animate in tactile handcrafted stop-motion cadence with explicit set boundaries.")
+    if "vox_documentary" in spec_ids:
+        skill_motion_notes.append("Use crisp self-assembling paper-collage reveals with clean physical drop-shadows.")
+    if "painted_oil_film" in spec_ids:
+        skill_motion_notes.append("Move hand-painted impasto oil brushwork smoothly through warm chiaroscuro light.")
+    if "universal_multicam" in spec_ids:
+        skill_motion_notes.append("Execute a clean motivated studio camera switch or crisp ~0.3s orbit swing keeping subject position locked.")
+    extra_motion = (" " + " ".join(skill_motion_notes)) if skill_motion_notes else ""
+
     if clean_visual:
         action_motion = (
             f"Camera motion ({clean_cam_move}) while the hero product stays completely still and unaltered. "
-            f"In chronological order: {clean_visual[:240]}. Specular light glides smoothly across materials without disturbing geometry."
+            f"In chronological order: {clean_visual[:240]}. Specular light glides smoothly across materials without disturbing geometry.{extra_motion}"
         )
     else:
         action_motion = (
             f"Camera motion ({clean_cam_move}) while the hero product stays completely still and unaltered; "
-            f"calibrated {primary} and {accent} specular reflections sweep smoothly across the product contour."
+            f"calibrated {primary} and {accent} specular reflections sweep smoothly across the product contour.{extra_motion}"
         )
 
     stopping_cue = (
@@ -318,6 +342,8 @@ def ensure_four_part_video_prompt(
     include_hero_product: bool = True,
     music_cue: Optional[str] = None,
     music_title: Optional[str] = None,
+    ad_format_id: Optional[str] = None,
+    active_skill_ids: Optional[Sequence[str]] = None,
 ) -> str:
     """
     Guarantees that EVERY video prompt dispatched to Omni 1.2 Flash (or external providers)
@@ -352,4 +378,6 @@ def ensure_four_part_video_prompt(
         include_hero_product=include_hero_product,
         music_cue=music_cue,
         music_title=music_title,
+        ad_format_id=ad_format_id,
+        active_skill_ids=active_skill_ids,
     )

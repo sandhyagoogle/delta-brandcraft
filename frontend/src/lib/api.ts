@@ -11,6 +11,7 @@ import type {
   PaletteAnalysis,
   PromptLintResult,
   ProviderSettingsResponse,
+  SkillsCatalogResponse,
   StoryboardFrame,
   StoryboardShot,
   StyleGuidelines,
@@ -164,6 +165,8 @@ export const api = {
     brandPalette: BrandPalette;
     styleGuidelines: StyleGuidelines;
     reasoningModel: string;
+    adFormat?: string;
+    activeSkills?: string[];
   }) =>
     apiRequest<{
       mode: string;
@@ -212,6 +215,8 @@ export const api = {
     visualStyle: string;
     brandPalette: BrandPalette;
     styleGuidelines: StyleGuidelines;
+    adFormat?: string;
+    activeSkills?: string[];
   }) =>
     apiRequest<{
       mode: string;
@@ -228,6 +233,8 @@ export const api = {
     visualStyle: string;
     brandPalette: BrandPalette;
     styleGuidelines: StyleGuidelines;
+    adFormat?: string;
+    activeSkills?: string[];
   }) =>
     apiRequest<{
       mode: string;
@@ -249,6 +256,8 @@ export const api = {
     styleGuidelines: StyleGuidelines;
     generationMode: string;
     reasoningModel: string;
+    adFormat?: string;
+    activeSkills?: string[];
   }) =>
     apiRequest<{
       mode: string;
@@ -271,6 +280,8 @@ export const api = {
     worldAssets: WorldAsset[];
     brandPalette: BrandPalette;
     styleGuidelines: StyleGuidelines;
+    adFormat?: string;
+    activeSkills?: string[];
   }) =>
     apiRequest<{
       mode: string;
@@ -293,6 +304,8 @@ export const api = {
     aspectRatio: '16:9' | '9:16';
     shots: StoryboardShot[];
     reasoningModel: string;
+    adFormat?: string;
+    activeSkills?: string[];
   }) =>
     apiRequest<{
       mode: string;
@@ -337,6 +350,8 @@ export const api = {
     durationSeconds?: number;
     angleCount?: number;
     musicTitle?: string | null;
+    adFormat?: string;
+    activeSkills?: string[];
   }) =>
     apiRequest<{ mode: string; prompt: string }>('/api/prompts/frame-motion', {
       method: 'POST',
@@ -355,6 +370,8 @@ export const api = {
     styleGuidelines?: StyleGuidelines;
     brandVoice?: BrandVoiceConfig;
     musicTitle?: string | null;
+    adFormat?: string;
+    activeSkills?: string[];
     aspectRatio: '16:9' | '9:16';
     resolution: string;
     generationMode: string;
@@ -395,6 +412,8 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+
+  listSkills: () => apiRequest<SkillsCatalogResponse>('/api/skills'),
 
   listProductExamples: () =>
     apiRequest<{ examples: BrandedProductExample[] }>('/api/examples/products'),
@@ -443,6 +462,8 @@ export const api = {
     styleGuidelines: StyleGuidelines;
     shots: StoryboardShot[];
     generateMusicTrack?: boolean;
+    adFormat?: string;
+    activeSkills?: string[];
   }) =>
     apiRequest<{
       mode: string;

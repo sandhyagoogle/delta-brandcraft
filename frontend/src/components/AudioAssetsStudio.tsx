@@ -180,6 +180,8 @@ export const AudioAssetsStudio: React.FC<AudioAssetsStudioProps> = ({
         styleGuidelines: campaign.styleGuidelines,
         shots: campaign.shots,
         generateMusicTrack: true,
+        adFormat: campaign.adFormat,
+        activeSkills: campaign.activeSkills,
       });
 
       const planByKey = new Map(

@@ -348,6 +348,8 @@ export const Step7FinalCut: React.FC<Step7FinalCutProps> = ({
         styleGuidelines: campaign.styleGuidelines,
         shots: campaign.shots,
         generateMusicTrack: true,
+        adFormat: campaign.adFormat,
+        activeSkills: campaign.activeSkills,
       });
       const planByKey = new Map(res.clipPlan.map((p) => [`${p.shotId}::${p.frameId || 'scene'}`, p]));
       onUpdate((prev) => ({

@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
+  AD_FORMAT_OPTIONS,
   PRESET_CAMERAS,
   PRESET_LIGHTING,
   VIDEO_PROVIDERS,
@@ -28,6 +29,7 @@ interface Step4Props {
   onUpdate: (updater: (prev: CampaignState) => CampaignState) => void;
   onBack: () => void;
   onNext: () => void;
+  onOpenSkills?: () => void;
   onError: (msg: string | null) => void;
 }
 
@@ -36,6 +38,7 @@ export const Step4DirectorSpecs: React.FC<Step4Props> = ({
   onUpdate,
   onBack,
   onNext,
+  onOpenSkills,
   onError,
 }) => {
   const [writing, setWriting] = useState(false);
@@ -63,6 +66,8 @@ export const Step4DirectorSpecs: React.FC<Step4Props> = ({
         brandPalette: campaign.brandPalette,
         styleGuidelines: campaign.styleGuidelines,
         reasoningModel: campaign.reasoningModel,
+        adFormat: campaign.adFormat,
+        activeSkills: campaign.activeSkills,
       });
 
       onUpdate((prev) => ({
@@ -177,6 +182,51 @@ export const Step4DirectorSpecs: React.FC<Step4Props> = ({
             placeholder="Describe your story or ad idea in a sentence or two (e.g. 'A curious boy arrives in Puerto Rico and discovers a tiny magical singing frog by a glowing bioluminescent bay')..."
             className="studio-input w-full rounded-xl px-4 py-3 text-sm text-white leading-relaxed placeholder:text-zinc-500"
           />
+        </div>
+
+        {/* Commercial Ad Format Blueprint Picker + Gemini Skills Drawer Trigger */}
+        <div className="space-y-2 pt-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-zinc-400">Commercial Ad Format</span>
+            {onOpenSkills && (
+              <button
+                type="button"
+                onClick={onOpenSkills}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-zinc-300 hover:border-white/25 hover:text-white transition-colors"
+              >
+                <Sparkles className="h-3 w-3 text-zinc-400" />
+                <span>
+                  Director Skills · {5 + campaign.activeSkills.length} active
+                </span>
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {AD_FORMAT_OPTIONS.map((fmt) => {
+              const selected = campaign.adFormat === fmt.id;
+              return (
+                <button
+                  key={fmt.id}
+                  type="button"
+                  onClick={() =>
+                    onUpdate((prev) => ({
+                      ...prev,
+                      adFormat: fmt.id,
+                      transitionStyle: fmt.recommendedTransition,
+                    }))
+                  }
+                  title={fmt.hint}
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                    selected
+                      ? 'bg-white text-[#09090B]'
+                      : 'border border-white/[0.07] bg-[#0C0C0F] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+                  }`}
+                >
+                  {fmt.name}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Minimal Inline Controls + Write Script CTA */}

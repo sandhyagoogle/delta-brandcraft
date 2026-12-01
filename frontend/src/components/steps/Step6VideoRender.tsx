@@ -359,6 +359,8 @@ export const Step6VideoRender: React.FC<Step6Props> = ({
         durationSeconds: campaign.targetDurationSeconds || item.shot.durationSeconds,
         angleCount: item.shot.assignedAngleIds.length || Math.min(2, campaign.productAngles.length),
         musicTitle: campaign.brandMusic?.enabled ? campaign.brandMusic.title : null,
+        adFormat: campaign.adFormat,
+        activeSkills: campaign.activeSkills,
       });
       patchClipResult(item, { motionPrompt: res.prompt });
     } catch (err) {
@@ -404,6 +406,8 @@ export const Step6VideoRender: React.FC<Step6Props> = ({
         generationMode: campaign.generationMode,
         provider: campaign.provider,
         videoModel: campaign.videoModel,
+        adFormat: campaign.adFormat,
+        activeSkills: campaign.activeSkills,
       });
 
       // If Dedicated Studio Voiceover mode is active in Live Gemini Mode and this clip has narration,

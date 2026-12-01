@@ -54,6 +54,11 @@ from .security import (
     validate_hex_color,
 )
 from .voice_engine import build_voice_prompt_directive, resolve_voice_preset
+from .skills_registry import (
+    get_audit_skill_directive,
+    get_script_skill_directive,
+    get_video_skill_directive,
+)
 from .video_prompt_builder import (
     COMMERCIAL_VIDEO_PROMPT_SYSTEM_INSTRUCTION,
     build_commercial_video_prompt,
@@ -556,9 +561,11 @@ def generate_director_script(req: GenerateScriptRequest) -> Dict[str, Any]:
         f"{voice_cfg.voiceStyle or voice_preset['defaultStyle']}"
     )
 
+    script_skill_block = get_script_skill_directive(req.adFormat, req.activeSkills)
     system_instruction = (
         "You are an award-winning Commercial Film Director and Screenwriter.\n"
         "Turn the director's single idea into a vivid, concise, cleanly formatted screenplay with EXACTLY the requested number of scenes.\n"
+        f"{script_skill_block}\n"
         "FORMAT STRICTLY AS CLASSIC SCREENPLAY TEXT (no markdown asterisks, no code fences):\n"
         "- Line 1: UPPERCASE TITLE\n"
         "- Each scene starts with a classic slugline: EXT. LOCATION - DAY or INT. LOCATION - NIGHT\n"
@@ -854,8 +861,12 @@ def synthesize_storyboard_prompts(req: SynthesizePromptsRequest) -> Dict[str, An
     }[req.generationMode]
 
     locked_voice_rule = build_voice_prompt_directive(req.styleGuidelines.brandVoice, "")
+    has_chars = any(w.category == "character" for w in req.worldAssets)
+    video_skill_block = get_video_skill_directive(req.adFormat, req.activeSkills, has_character=has_chars)
     system_instruction = (
         COMMERCIAL_VIDEO_PROMPT_SYSTEM_INSTRUCTION
+        + "\n\n"
+        + video_skill_block
         + "\n\nADDITIONAL CAMPAIGN RULES:\n"
         + f"- Generation Mode Rule: {mode_rule}\n"
         + f"- Brand Colors: Primary {primary}, Secondary {secondary}, Accent {accent}.\n"
@@ -1097,6 +1108,8 @@ def generate_frame_motion_prompt(req: AutoMotionPromptRequest) -> Dict[str, Any]
             include_hero_product=req.includeHeroProduct,
             music_cue=frame.musicCue,
             music_title=req.musicTitle,
+            ad_format_id=req.adFormat,
+            active_skill_ids=req.activeSkills,
         )
 
     created = create_gemini_client(timeout_seconds=60)
@@ -1125,9 +1138,11 @@ def generate_frame_motion_prompt(req: AutoMotionPromptRequest) -> Dict[str, Any]
             f"GUARDRAILS TO AVOID: {req.styleGuidelines.unacceptableUses}\n\n"
             "Return ONLY clean plain text starting with `REFERENCES:` (no markdown code fences, no quotes)."
         )
+        has_char_ref = any(w.category == "character" for w in req.worldAssets)
+        video_skill_block = get_video_skill_directive(req.adFormat, req.activeSkills, has_character=has_char_ref)
         interaction = client.interactions.create(
             model="gemini-4-hydrogen",
-            system_instruction=COMMERCIAL_VIDEO_PROMPT_SYSTEM_INSTRUCTION,
+            system_instruction=f"{COMMERCIAL_VIDEO_PROMPT_SYSTEM_INSTRUCTION}\n\n{video_skill_block}",
             input=user_text,
             generation_config={"thinking_level": "low", "max_output_tokens": 32768},
         )
@@ -1267,6 +1282,8 @@ def render_shot_video(req: RenderShotRequest) -> Dict[str, Any]:
         include_hero_product=req.includeHeroProduct,
         music_cue=req.shot.musicCue,
         music_title=req.musicTitle,
+        ad_format_id=req.adFormat,
+        active_skill_ids=req.activeSkills,
     )
 
     # External provider dispatch
@@ -1702,10 +1719,12 @@ def run_vlm_compliance_audit(req: RunAuditRequest) -> Dict[str, Any]:
         })
         parts.append(_image_part_base64(sf["path"], sf["mimeType"], max_dim=768))
 
+    audit_skill_block = get_audit_skill_directive()
     system_instruction = (
         "You are an uncompromising Brand Compliance & Visual QA Director (VLM Quality Judge).\n"
         "Compare the ACTUAL RENDERED VIDEO KEYFRAMES directly against the GROUND-TRUTH Hero and multi-angle product photos, "
         "locked Brand Palette HEX codes, and Corporate Style Guardrails.\n"
+        f"{audit_skill_block}\n"
         "Be strictly objective — flag any geometry warping, label hallucination, color temperature drift, unwanted artifacts, "
         "or guardrail violations. Provide specific, actionable remediation edit instructions for any imperfect shot.\n"
         "Output strict valid JSON matching the schema."

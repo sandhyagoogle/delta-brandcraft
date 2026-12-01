@@ -27,6 +27,7 @@ from .database import insert_media_asset
 from .gemini_client import create_gemini_client, generate_gemini_image, is_gemini_configured
 from .models import ExtractWorldAssetsRequest, GenerateWorldAssetImageRequest
 from .security import MEDIA_DIR, safe_resolve_path, sanitize_error, validate_hex_color
+from .skills_registry import get_asset_skill_directive
 
 logger = logging.getLogger("brandcraft.world_assets")
 
@@ -228,12 +229,18 @@ def extract_world_assets_from_script(req: ExtractWorldAssetsRequest) -> Dict[str
         "required": ["assets"],
     }
 
+    skill_notes = get_asset_skill_directive(
+        req.category if req.category != "all" else "character",
+        req.activeSkills,
+    )
     prompt = (
         f"{cat_instruction}\n"
         f"Visual Style: {req.visualStyle}\n"
         f"Brand Palette Primary: {req.brandPalette.primaryHex}, Accent: {req.brandPalette.accentHex}\n"
-        f"Brand Imagery Guide: {req.brandPalette.imageryStyleGuide}\n\n"
-        f"For each item write a concrete, visual art-direction description suitable for generating a reference sheet.\n\n"
+        f"Brand Imagery Guide: {req.brandPalette.imageryStyleGuide}\n"
+        f"SKILL GUIDELINES: {skill_notes}\n\n"
+        f"For each item write a concrete, stateless narrative visual art-direction description (full sentences, not keyword soup) "
+        f"ensuring every character has a visually distinct silhouette and wardrobe color.\n\n"
         f"SCREENPLAY:\n{req.scriptText}"
     )
 
@@ -422,26 +429,32 @@ def generate_world_asset_image(req: GenerateWorldAssetImageRequest) -> Dict[str,
     accent = validate_hex_color(req.brandPalette.accentHex)
     item = req.asset
 
+    skill_directive = get_asset_skill_directive(item.category, req.activeSkills)
+
     if item.category == "character":
         prompt = (
             f"Clean professional character reference sheet on a seamless pure white studio background. "
-            f"Left side: close-up head-and-shoulders front portrait. Right side: full-body front standing pose. "
+            f"Left side: close-up head-and-shoulders front portrait locking exact facial features and hair details. "
+            f"Right side: full-body front standing pose locking wardrobe proportions and footwear. "
             f"Subject: {item.name} — {item.description}. "
             f"Visual style: {req.visualStyle}. Subtle wardrobe color harmony complementing {primary} and {accent}. "
+            f"{skill_directive} "
             "Sharp studio lighting, photorealistic consistency between both poses, zero text labels or watermarks."
         )
     elif item.category == "location":
         prompt = (
-            f"A clean 2x2 four-panel cinematic location reference contact sheet showing 4 distinct camera angles of: "
+            f"A clean 2x2 four-panel cinematic location reference contact sheet showing 4 spatially connected camera angles of: "
             f"{item.name} — {item.description}. "
             f"Visual style: {req.visualStyle}. Brand art direction: {req.brandPalette.imageryStyleGuide}. "
-            f"Subtle color grading harmonizing with {primary} and {accent}. Zero text labels, zero borders or watermarks."
+            f"{skill_directive} "
+            f"Subtle color grading harmonizing with {primary} and {accent}. Exclude stray people or unrelated clutter; zero text labels or watermarks."
         )
     else:
         prompt = (
-            f"Isolated studio prop reference photograph of {item.name} — {item.description}. "
+            f"Isolated studio prop reference photograph of ONE single {item.name} — {item.description}. "
             f"Centered cleanly on a seamless light off-white cyclorama background with a soft grounded contact shadow. "
-            f"Visual style: {req.visualStyle}. Crisp tactile materials, zero people, zero text labels or watermarks."
+            f"Visual style: {req.visualStyle}. {skill_directive} "
+            "Crisp tactile materials, zero duplicate props, zero hands or people, zero text labels or watermarks."
         )
 
     raw_bytes, mime, model_used = generate_gemini_image(

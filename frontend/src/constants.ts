@@ -396,10 +396,70 @@ export const VISUAL_STYLES = [
   'Minimalist Architectural',
 ];
 
+export const AD_FORMAT_OPTIONS: Array<{
+  id: string;
+  name: string;
+  badge: string;
+  recommendedTransition: 'crossfade' | 'cut' | 'dip_black';
+  recommendedMusicPreset: string;
+  hint: string;
+}> = [
+  {
+    id: 'tv_spot_luxury',
+    name: 'Cinematic TV Spot',
+    badge: 'Brand Film',
+    recommendedTransition: 'crossfade',
+    recommendedMusicPreset: 'luxury_minimal',
+    hint: 'Atmospheric setup → tactile craft macro → hero lockup',
+  },
+  {
+    id: 'beat_synced_ad',
+    name: 'Beat-Synced Ad',
+    badge: 'Music Cut',
+    recommendedTransition: 'cut',
+    recommendedMusicPreset: 'kinetic_athletic',
+    hint: '0.5s hook → beat-locked craft hits → kinetic payoff',
+  },
+  {
+    id: 'unboxing_reveal',
+    name: 'Unboxing → Reveal',
+    badge: 'Curiosity',
+    recommendedTransition: 'crossfade',
+    recommendedMusicPreset: 'tech_keynote',
+    hint: 'Sealed silhouette → tactile reveal → sculptural hero',
+  },
+  {
+    id: 'product_demo',
+    name: 'Product Demo',
+    badge: '3-Step Proof',
+    recommendedTransition: 'cut',
+    recommendedMusicPreset: 'tech_keynote',
+    hint: 'Hook problem → isolated macro proofs → clean CTA',
+  },
+  {
+    id: 'origin_craft',
+    name: 'Origin & Craft',
+    badge: 'Artisanal',
+    recommendedTransition: 'dip_black',
+    recommendedMusicPreset: 'warm_editorial',
+    hint: 'Raw material macros → precision craft → timeless hero',
+  },
+  {
+    id: 'social_ugc',
+    name: 'UGC Social Hook',
+    badge: '9:16 Native',
+    recommendedTransition: 'cut',
+    recommendedMusicPreset: 'playful_spark',
+    hint: 'Instant scroll-stopper → creator proof → punchy finish',
+  },
+];
+
 export const INITIAL_CAMPAIGN_STATE: CampaignState = {
   campaignId: null,
   campaignName: 'Autumn Signature Launch',
   activeStage: 1,
+  adFormat: 'tv_spot_luxury',
+  activeSkills: [],
   heroAsset: null,
   model3dAsset: null,
   productAngles: [],

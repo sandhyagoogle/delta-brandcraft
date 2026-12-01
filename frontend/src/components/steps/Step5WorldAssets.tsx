@@ -90,6 +90,8 @@ export const Step5WorldAssets: React.FC<Step5WorldAssetsProps> = ({
         visualStyle: styleOverride || campaign.visualStyle,
         brandPalette: campaign.brandPalette,
         styleGuidelines: campaign.styleGuidelines,
+        adFormat: campaign.adFormat,
+        activeSkills: campaign.activeSkills,
       });
       onUpdate((prev) => {
         const nextAssets = prev.worldAssets.map((a) =>
@@ -128,6 +130,8 @@ export const Step5WorldAssets: React.FC<Step5WorldAssetsProps> = ({
         visualStyle: campaign.visualStyle,
         brandPalette: campaign.brandPalette,
         styleGuidelines: campaign.styleGuidelines,
+        adFormat: campaign.adFormat,
+        activeSkills: campaign.activeSkills,
       });
 
       const newItems = extracted.assets || [];

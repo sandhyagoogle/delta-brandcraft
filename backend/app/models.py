@@ -102,6 +102,8 @@ class ExtractWorldAssetsRequest(BaseModel):
     visualStyle: str = Field(default="Realistic", max_length=80)
     brandPalette: BrandPaletteModel
     styleGuidelines: StyleGuidelinesModel
+    adFormat: str = Field(default="tv_spot_luxury", max_length=40)
+    activeSkills: List[str] = Field(default_factory=list, max_length=12)
 
 
 class GenerateWorldAssetImageRequest(BaseModel):
@@ -109,6 +111,8 @@ class GenerateWorldAssetImageRequest(BaseModel):
     visualStyle: str = Field(default="Realistic", max_length=80)
     brandPalette: BrandPaletteModel
     styleGuidelines: StyleGuidelinesModel
+    adFormat: str = Field(default="tv_spot_luxury", max_length=40)
+    activeSkills: List[str] = Field(default_factory=list, max_length=12)
 
 
 class StoryboardFrameModel(BaseModel):
@@ -174,6 +178,8 @@ class PlanSceneStoryboardRequest(BaseModel):
     styleGuidelines: StyleGuidelinesModel
     generationMode: Literal["r2v", "i2v_first_frame", "i2v_loop"] = "r2v"
     reasoningModel: Literal["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-argon"] = "gemini-4-hydrogen"
+    adFormat: str = Field(default="tv_spot_luxury", max_length=40)
+    activeSkills: List[str] = Field(default_factory=list, max_length=12)
 
 
 class RenderStoryboardFrameRequest(BaseModel):
@@ -185,6 +191,8 @@ class RenderStoryboardFrameRequest(BaseModel):
     worldAssets: List[WorldAssetModel] = Field(default_factory=list, max_length=12)
     brandPalette: BrandPaletteModel
     styleGuidelines: StyleGuidelinesModel
+    adFormat: str = Field(default="tv_spot_luxury", max_length=40)
+    activeSkills: List[str] = Field(default_factory=list, max_length=12)
 
 
 class GenerateScriptRequest(BaseModel):
@@ -197,6 +205,8 @@ class GenerateScriptRequest(BaseModel):
     brandPalette: BrandPaletteModel
     styleGuidelines: StyleGuidelinesModel
     reasoningModel: Literal["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-argon"] = "gemini-4-hydrogen"
+    adFormat: str = Field(default="tv_spot_luxury", max_length=40)
+    activeSkills: List[str] = Field(default_factory=list, max_length=12)
 
 
 class ParseScriptRequest(BaseModel):
@@ -254,6 +264,8 @@ class SynthesizePromptsRequest(BaseModel):
     aspectRatio: Literal["16:9", "9:16"] = "16:9"
     shots: List[StoryboardShotModel] = Field(min_length=1, max_length=6)
     reasoningModel: Literal["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-argon"] = "gemini-4-hydrogen"
+    adFormat: str = Field(default="tv_spot_luxury", max_length=40)
+    activeSkills: List[str] = Field(default_factory=list, max_length=12)
 
 
 class ChoreographShotsRequest(BaseModel):
@@ -286,6 +298,8 @@ class AutoMotionPromptRequest(BaseModel):
     durationSeconds: int = Field(default=4, ge=3, le=15)
     angleCount: int = Field(default=0, ge=0, le=5)
     musicTitle: Optional[str] = Field(default=None, max_length=120)
+    adFormat: str = Field(default="tv_spot_luxury", max_length=40)
+    activeSkills: List[str] = Field(default_factory=list, max_length=12)
 
 
 class RenderShotRequest(BaseModel):
@@ -299,6 +313,8 @@ class RenderShotRequest(BaseModel):
     styleGuidelines: Optional[StyleGuidelinesModel] = None
     brandVoice: Optional[BrandVoiceConfig] = None
     musicTitle: Optional[str] = Field(default=None, max_length=120)
+    adFormat: str = Field(default="tv_spot_luxury", max_length=40)
+    activeSkills: List[str] = Field(default_factory=list, max_length=12)
     aspectRatio: Literal["16:9", "9:16"] = "16:9"
     resolution: Literal["360p", "720p", "1080p", "4k"] = "720p"
     generationMode: Literal["r2v", "i2v_first_frame", "i2v_loop"] = "r2v"
@@ -341,6 +357,8 @@ class DirectAudioPlanRequest(BaseModel):
     styleGuidelines: StyleGuidelinesModel
     shots: List[StoryboardShotModel] = Field(min_length=1, max_length=8)
     generateMusicTrack: bool = True
+    adFormat: str = Field(default="tv_spot_luxury", max_length=40)
+    activeSkills: List[str] = Field(default_factory=list, max_length=12)
 
 
 class PaletteContrastRequest(BaseModel):

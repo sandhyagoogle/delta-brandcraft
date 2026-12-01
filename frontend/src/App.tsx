@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Check, HelpCircle, KeyRound, Save, X } from 'lucide-react';
-import { INITIAL_CAMPAIGN_STATE } from './constants';
+import { AlertCircle, Check, HelpCircle, KeyRound, Save, Sparkles, X } from 'lucide-react';
+import { AD_FORMAT_OPTIONS, INITIAL_CAMPAIGN_STATE } from './constants';
 import { api } from './lib/api';
 import type { BrandKit, BrandPalette, CampaignState, PaletteAnalysis, StyleGuidelines } from './types';
 import { type PdfImportSummary } from './components/BrandPdfImportBar';
 import { ProviderSettingsModal } from './components/ProviderSettingsModal';
 import { ReferenceRibbon } from './components/ReferenceRibbon';
+import { SkillsDrawerModal } from './components/SkillsDrawerModal';
 import { Step1ProductAssets } from './components/steps/Step1ProductAssets';
 import { Step2BrandIdentity } from './components/steps/Step2BrandIdentity';
 import { Step4DirectorSpecs } from './components/steps/Step4DirectorSpecs';
@@ -34,9 +35,31 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [showProvidersModal, setShowProvidersModal] = useState(false);
+  const [showSkillsModal, setShowSkillsModal] = useState(false);
   const [showDocsModal, setShowDocsModal] = useState(false);
   const [savingCampaign, setSavingCampaign] = useState(false);
   const [pdfSummary, setPdfSummary] = useState<PdfImportSummary | null>(null);
+
+  const handleToggleSkill = useCallback((skillId: string) => {
+    setCampaign((prev) => {
+      const exists = prev.activeSkills.includes(skillId);
+      return {
+        ...prev,
+        activeSkills: exists
+          ? prev.activeSkills.filter((s) => s !== skillId)
+          : [...prev.activeSkills, skillId],
+      };
+    });
+  }, []);
+
+  const handleSelectAdFormat = useCallback((formatId: string) => {
+    const matched = AD_FORMAT_OPTIONS.find((f) => f.id === formatId);
+    setCampaign((prev) => ({
+      ...prev,
+      adFormat: formatId,
+      transitionStyle: matched?.recommendedTransition || prev.transitionStyle,
+    }));
+  }, []);
 
   const handlePdfExtracted = useCallback(
     (payload: {
@@ -123,6 +146,19 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSkillsModal(true)}
+              className="btn-secondary inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs"
+              title="Inspect & toggle Gemini-adapted Director Skills"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-zinc-300" />
+              <span className="hidden sm:inline">Skills</span>
+              <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tech text-[10px] text-zinc-200">
+                {5 + campaign.activeSkills.length}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={handleSaveCampaign}
@@ -287,6 +323,7 @@ export default function App() {
             onUpdate={setCampaign}
             onBack={() => setStage(2)}
             onNext={() => setStage(4)}
+            onOpenSkills={() => setShowSkillsModal(true)}
             onError={setErrorMsg}
           />
         )}
@@ -353,6 +390,15 @@ export default function App() {
           setExecutionMode(res.executionMode);
           setGcpProject(res.gcpProject || null);
         }}
+      />
+
+      <SkillsDrawerModal
+        open={showSkillsModal}
+        adFormat={campaign.adFormat}
+        activeSkills={campaign.activeSkills}
+        onToggleSkill={handleToggleSkill}
+        onSelectAdFormat={handleSelectAdFormat}
+        onClose={() => setShowSkillsModal(false)}
       />
 
       {showDocsModal && (

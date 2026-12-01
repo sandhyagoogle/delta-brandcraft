@@ -37,6 +37,7 @@ from .storyboard_engine import plan_scene_storyboard, render_storyboard_frame
 from .voice_engine import list_voice_presets, synthesize_brand_voice
 from .music_engine import generate_commercial_music, list_music_presets
 from .audio_director import direct_commercial_audio
+from .skills_registry import list_skills_catalog
 from .gemini_client import get_gemini_auth_info
 from .product_examples import (
     list_product_examples,
@@ -607,6 +608,11 @@ def api_direct_commercial_audio(req: DirectAudioPlanRequest) -> Dict[str, Any]:
     except Exception as exc:
         logger.error("Audio Director Agent failed: %s", sanitize_error(exc))
         raise HTTPException(status_code=500, detail=sanitize_error(exc))
+
+
+@app.get("/api/skills")
+def api_list_skills() -> Dict[str, Any]:
+    return list_skills_catalog()
 
 
 @app.get("/api/examples/products")

@@ -296,11 +296,49 @@ export interface BrandedProductExample {
   };
 }
 
+export interface CoreSkillItem {
+  id: string;
+  name: string;
+  stages: string[];
+  models: string[];
+  sourceFiles: string[];
+  adaptation: string;
+  summary: string;
+}
+
+export interface AdFormatItem {
+  id: string;
+  name: string;
+  badge: string;
+  sourceSkill: string;
+  description: string;
+  recommendedTransition: TransitionStyle;
+  recommendedMusicPreset: string;
+  cutCraftHint: string;
+}
+
+export interface SpecialistSkillItem {
+  id: string;
+  name: string;
+  category: string;
+  stages: string[];
+  sourceFile: string;
+  description: string;
+}
+
+export interface SkillsCatalogResponse {
+  coreSkills: CoreSkillItem[];
+  adFormats: AdFormatItem[];
+  specialistSkills: SpecialistSkillItem[];
+}
+
 export interface CampaignState {
   campaignId: string | null;
   campaignName: string;
   activeStage: number;
   selectedExampleId?: string | null;
+  adFormat: string;
+  activeSkills: string[];
   heroAsset: MediaAsset | null;
   model3dAsset: MediaAsset | null;
   productAngles: MediaAsset[];

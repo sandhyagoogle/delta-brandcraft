@@ -25,6 +25,7 @@ from .database import insert_media_asset
 from .gemini_client import create_gemini_client, generate_gemini_image, is_gemini_configured
 from .models import PlanSceneStoryboardRequest, RenderStoryboardFrameRequest
 from .security import MEDIA_DIR, safe_resolve_path, sanitize_error, validate_hex_color
+from .skills_registry import get_storyboard_skill_directive
 from .video_prompt_builder import build_commercial_video_prompt, has_four_part_structure
 
 logger = logging.getLogger("brandcraft.storyboard")
@@ -121,6 +122,8 @@ def _plan_scene_local(req: PlanSceneStoryboardRequest) -> Dict[str, Any]:
             world_assets=matched_world,
             angle_count=len(shot.assignedAngleIds),
             music_cue=shot.musicCue,
+            ad_format_id=req.adFormat,
+            active_skill_ids=req.activeSkills,
         )
 
         frames.append({
@@ -202,13 +205,15 @@ def plan_scene_storyboard(req: PlanSceneStoryboardRequest) -> Dict[str, Any]:
     }
 
     world_summary = ", ".join(f"{w.category} '{w.name}' ({w.description[:90]})" for w in matched_world) or "None"
+    skill_guidance = get_storyboard_skill_directive(req.adFormat, req.activeSkills)
     prompt = (
         f"Plan EXACTLY {req.frameCount} sequential visual storyboard frames for Scene {shot.index}: {shot.sceneHeading or shot.title}.\n"
         f"Script Action: {shot.scriptAction}\n"
         f"Dialogue: {shot.dialogue}\n"
         f"Supporting Assets in Scene: {world_summary}\n"
         f"Brand: {req.styleGuidelines.brandName} | Primary Hex: {primary} | Style: {req.visualStyle}\n"
-        f"Guardrails (Strictly Avoid): {req.styleGuidelines.unacceptableUses}\n\n"
+        f"Guardrails (Strictly Avoid): {req.styleGuidelines.unacceptableUses}\n"
+        f"ACTIVE DIRECTOR SKILLS:\n{skill_guidance}\n\n"
         "RULES:\n"
         "1. Break the scene chronologically into vivid 2–4 word frame titles (like 'Sunlit Shoreline', 'Building the Castle', 'Hero Product Reveal').\n"
         "2. Set featuresHeroProduct=true on at least 1 key frame (or more when natural) so the exact rigid Canonical Hero Product is integrated organically into the scene story.\n"
@@ -448,12 +453,14 @@ def render_storyboard_frame(req: RenderStoryboardFrameRequest) -> Dict[str, Any]
 
     primary = validate_hex_color(req.brandPalette.primaryHex)
     accent = validate_hex_color(req.brandPalette.accentHex)
+    sb_skill_guidance = get_storyboard_skill_directive(req.adFormat, req.activeSkills)
 
     full_prompt = (
         f"Cinematic commercial storyboard keyframe ({req.visualStyle} style). "
         f"Scene: {req.sceneHeading}. Beat: {req.frame.title}. Camera: {req.frame.cameraAngle}. "
         f"{req.frame.visualPrompt} "
         f"Reference bindings: {' '.join(role_notes)} "
+        f"Art direction & continuity: {sb_skill_guidance} "
         f"Color harmony preserving {primary} and {accent} brand accents. "
         f"Strictly avoid: {req.styleGuidelines.unacceptableUses}. "
         "Single unbroken cinematic film still (NOT a grid or collage), zero text labels, zero watermarks."
