@@ -37,6 +37,9 @@ Apply automatically on **every video prompt and render** in **Stage 6 (Video Cli
 5. **Single active prop isolation.** Never crowd multiple competing objects or duplicate props in one shot; keep ONE active Hero Product or prop cleanly anchored.
 6. **Hand physics & anti-bleed discipline.** Simplify hand-to-product contact (gentle palm rest, clean lift, or hands-free architectural reveal) and prevent background bleed via tight framing and shallow depth of field before relying on negative prompts.
 7. **State prop continuity explicitly.** When a lid opens, liquid pours, or product lands on a surface, state what remains in its new state through the end moment.
+8. **Never leak filenames into prompt prose.** Always use plain natural descriptions (`"the stone terrace"`, never `"terrace_sheet_01.png"`) so technical filenames never accidentally render as visible signage.
+9. **Let the storyboard frame carry geometry & staging.** When animating an approved storyboard keyframe, avoid contradicting positions or lighting already visible in the image—focus motion prose on camera travel, physical action beats, speed, SFX, and dialogue.
+10. **Rendered-frame-wins continuity across cuts.** When chaining consecutive clips, treat the observed final state of Clip N (positions, lighting, prop state) as ground truth for Clip N+1.
 
 ## Prompt Directives
 

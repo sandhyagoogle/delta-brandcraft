@@ -452,6 +452,22 @@ export const AD_FORMAT_OPTIONS: Array<{
     recommendedMusicPreset: 'playful_spark',
     hint: 'Instant scroll-stopper → creator proof → punchy finish',
   },
+  {
+    id: 'explainer_infographic',
+    name: 'Explainer & Infographic',
+    badge: 'How-It-Works',
+    recommendedTransition: 'cut',
+    recommendedMusicPreset: 'tech_keynote',
+    hint: 'Persistent anchor → numbered proof beats → crisp payoff',
+  },
+  {
+    id: 'app_ui_promo',
+    name: 'App & UI Promo',
+    badge: 'SaaS / Digital',
+    recommendedTransition: 'cut',
+    recommendedMusicPreset: 'kinetic_athletic',
+    hint: 'Kick-locked UI/device transitions → sharp screen clarity',
+  },
 ];
 
 export const INITIAL_CAMPAIGN_STATE: CampaignState = {

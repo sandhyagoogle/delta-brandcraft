@@ -31,8 +31,9 @@ Apply automatically in **Stage 4 (Audio Assets / AI Audio Director)** and **Stag
 2. **One locked brand narrator.** Maintain a single consistent voice persona and delivery style across the entire commercial.
 3. **Breathe with music swells.** Never talk non-stop across every second of an ad. Pair spoken clips with `duck` (music dips smoothly to ~15–20% under speech) and intentionally leave at least one visual hero reveal or macro craft beat open for `swell` or `build` (music rises to 60–75%).
 4. **Strictly instrumental scores.** Direct `lyria-3.5` to compose purely instrumental beds (`no vocals, no lyrics`) so background music never competes with the narrator's frequency range.
-5. **Format-matched cut craft.** Align transition style and hold times to the chosen Commercial Ad Format:
-   - High-BPM Beat-Synced / UGC / Product Demo → crisp `cut` on action/beat; 0.5–1.0 s immediate opening visual hook.
+5. **Format-matched cut craft & launch-film sound restraint.** Align transition style, hold times, and pre-hit music step-downs to the chosen Commercial Ad Format:
+   - High-BPM Beat-Synced / App UI / UGC / Product Demo → crisp `cut` on action/beat; 0.5–1.0 s immediate opening visual hook; brief energy dip right before the signature reveal hit.
+   - Explainer / Infographic → clean `cut` between proof steps with restrained UI/tactile foley and clean voice clarity.
    - Cinematic TV Spot / Unboxing → poised `crossfade`, holding wide establishing shots ≥ 1.5 s and macro hits 0.6–1.2 s.
    - Origin & Craft → warm `dip_black` or slow `crossfade` with tactile foley prominence.
 

@@ -39,6 +39,8 @@ _FORMAT_ORDER = [
     "product_demo",
     "origin_craft",
     "social_ugc",
+    "explainer_infographic",
+    "app_ui_promo",
 ]
 
 _SPECIALIST_ORDER = [
@@ -46,9 +48,20 @@ _SPECIALIST_ORDER = [
     "path_control_camera",
     "fashion_editorial",
     "claymation_stopmotion",
+    "omni_storybook_collage",
     "vox_documentary",
     "painted_oil_film",
+    "comic_graphic_novel",
+    "anime_dynamic_action",
     "universal_multicam",
+    "viral_remix_swap",
+    "complex_motion_choreography",
+    "two_character_blocking",
+    "plate_to_video_compositing",
+    "continuous_saga_chaining",
+    "microdrama_serialized_hooks",
+    "lipsync_music_performance",
+    "gemini_model_routing",
 ]
 
 
